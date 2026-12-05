@@ -69,9 +69,23 @@ export async function withService<T>(db: Db, fn: (tx: Tx) => Promise<T>): Promis
 }
 
 /** Apply db/schema.sql. Safe to run repeatedly. */
-export async function applySchema(db: Db): Promise<void> {
-  const sql = fs.readFileSync(SCHEMA_PATH, 'utf8');
-  await db.query(sql);
+export const VECTOR_SCHEMA_PATH = path.resolve(here, '..', 'db', 'vector.sql');
+
+/** Create or update all tables. Adds semantic search tables when pgvector is available. */
+export async function applySchema(db: Db): Promise<{ vector: boolean }> {
+  // One connection holds a lock, so two app instances starting together
+  // never update the schema at the same time.
+  const c = await db.connect();
+  try {
+    await c.query('select pg_advisory_lock(726317)');
+    await c.query(fs.readFileSync(SCHEMA_PATH, 'utf8'));
+    const available = (await c.query(`select exists (select 1 from pg_available_extensions where name = 'vector') as ok`)).rows[0].ok;
+    if (available) await c.query(fs.readFileSync(VECTOR_SCHEMA_PATH, 'utf8'));
+    return { vector: available };
+  } finally {
+    await c.query('select pg_advisory_unlock(726317)').catch(() => {});
+    c.release();
+  }
 }
 
 export async function schemaInstalled(db: Db): Promise<boolean> {

@@ -195,3 +195,15 @@ Reviewed every entry point (MCP, dashboard API, webhooks, OAuth callback, cron, 
 - **"Add to Replit in one tap"** on the Setup page after creating a Replit key: Replit's documented install link (`replit.com/integrations?mcp=` + base64 JSON with the address and the Authorization header). Built in the browser, so the key never passes through anything new. **Needs live check:** Replit's docs describe the format but do not show a full example with headers.
 - **Live "Connected" status** on the Setup page: after a key is created, the page checks every 4 seconds (for up to 6 minutes) and switches from "Waiting for the first call" to "Connected" when the tool first reaches DejaFixed.
 - **Fixed a style clash** that made the brand-coloured cards use the logo's font and centering.
+
+## B1. Semantic search with pgvector
+
+- **Optional, off by default.** The brief says "add embeddings later if matching is weak". It turns on only when `VOYAGE_API_KEY` is set and the database has pgvector (Supabase does). Without either, search is exactly the Phase 1 full-text search.
+- **Voyage AI `voyage-4-lite`, 512 dimensions.** Voyage is Anthropic's recommended embeddings provider (Anthropic has no embeddings API), `-lite` is its cheapest model, and 512 dimensions keeps storage small with little quality loss. `EMBEDDING_MODEL` can change the model; lessons are re-embedded automatically when it changes.
+- **Hybrid search, not a replacement:** every search still runs full-text search; meaning matches are added with reciprocal rank fusion, so a lesson found both ways ranks first. Exact error text still wins.
+- **Guardrails:** lessons found only by meaning need similarity 0.55+ (`SEMANTIC_MIN_SIMILARITY`); agents are told "similar in meaning, check it fits"; the dashboard shows a "similar meaning" tag. If Voyage is slow (4 s) or down, search quietly falls back to full-text. Sentry linking stays full-text only, because a wrong link would raise a false alert.
+- **Cost:** one small embedding call per new search text (cached in memory) and one per new or edited lesson, batched in the background (5 s after a save, after imports, and hourly). Counter-only changes are never re-embedded (content hash). Far below the $2/month/user target.
+- **Privacy:** lesson text and search text are sent to Voyage when it is on. Said in README.
+- **Embeddings are in a separate table** (`lesson_embeddings`, in `db/vector.sql`), visible only when the lesson itself is visible, so the lessons table never depends on pgvector and future sharing rules apply automatically.
+- **The app now updates its tables on every start** (with a lock so two instances never do it at once), so new versions bring their database changes without anyone running SQL.
+- **Needs live check:** Voyage API with a real key, and tuning the 0.55 threshold on real lessons. Tested with pgvector 0.6 locally and a stand-in embedder.

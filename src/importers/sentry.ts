@@ -118,7 +118,7 @@ export async function runSentryImport(opts: {
       await withUser(db, userId, async (tx) => {
         for (const issue of issues) {
           const text = issueErrorText(issue);
-          const [best] = await findSimilar(tx, `${text}\n${issue.title}`, { projectId: project.id, limit: 1 });
+          const [best] = await findSimilar(tx, `${text}\n${issue.title}`, { projectId: project.id, limit: 1, semantic: false });
           if (best && (best.score ?? 0) >= LINK_SCORE && best.fix && best.source !== 'sentry') {
             linked.push({ issue: issue.title, lessonId: best.id, lessonTitle: best.title });
             await tx.query(`update lessons set last_seen_at = now(), times_seen = times_seen + 1 where id = $1`, [best.id]);

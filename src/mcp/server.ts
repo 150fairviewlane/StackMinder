@@ -4,6 +4,7 @@
 
 import { McpServer, type CallToolResult } from '@modelcontextprotocol/server';
 import { z } from 'zod';
+import { scheduleEmbedding } from '../search/semantic.js';
 import { withUser, type Db, type Tx } from '../db.js';
 import * as mem from '../core/memory.js';
 import { PlanLimitError } from '../plans.js';
@@ -45,7 +46,9 @@ export const DATA_NOTE =
 
 export function formatLesson(l: mem.Lesson, i?: number): string {
   const where = l.project_name ? `Seen in ${l.project_name}` : 'Seen before';
-  const origin = l.source === 'sentry' ? ' Imported from a production error report.' : '';
+  const origin =
+    (l.source === 'sentry' ? ' Imported from a production error report.' : '') +
+    (l.matched_by === 'meaning' ? ' Similar in meaning (different wording), so check it fits.' : '');
   const track =
     l.fix_worked_count || l.fix_failed_count
       ? ` Fix held ${l.fix_worked_count} time${l.fix_worked_count === 1 ? '' : 's'}, failed ${l.fix_failed_count}.`
@@ -67,7 +70,9 @@ async function run(
   fn: (tx: Tx) => Promise<CallToolResult>,
 ): Promise<CallToolResult> {
   try {
-    return await withUser(ctx.db, ctx.userId, fn);
+    const out = await withUser(ctx.db, ctx.userId, fn);
+    scheduleEmbedding(ctx.db); // no-op unless semantic search is on
+    return out;
   } catch (err) {
     if (err instanceof PlanLimitError) return fail(err.message);
     console.error('[mcp] tool error', err);

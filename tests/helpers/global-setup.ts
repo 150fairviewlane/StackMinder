@@ -18,6 +18,9 @@ export default async function setup() {
   await db.connect();
   await db.query(fs.readFileSync('db/local/supabase-shim.sql', 'utf8'));
   await db.query(fs.readFileSync('db/schema.sql', 'utf8'));
+  // Semantic search tables, when this Postgres has pgvector (as Supabase does).
+  const vector = (await db.query(`select exists (select 1 from pg_available_extensions where name = 'vector') as ok`)).rows[0].ok;
+  if (vector) await db.query(fs.readFileSync('db/vector.sql', 'utf8'));
   await db.end();
   process.env.TEST_DATABASE_URL = url;
 }

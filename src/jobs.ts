@@ -13,6 +13,7 @@ import { config } from './config.js';
 import { withUser, type Db } from './db.js';
 import { refreshAlerts } from './alerts/engine.js';
 import { sendWeeklyDigests } from './alerts/digest.js';
+import { embedPendingLessons } from './search/semantic.js';
 
 export async function runAlertsForAll(db: Db, now = new Date()) {
   const users = (await db.query(`select id from profiles`)).rows as { id: string }[];
@@ -43,7 +44,7 @@ export function mountCron(app: Express, db: Db) {
     }
     const task = String(req.query.task ?? '');
     try {
-      if (task === 'alerts') res.json(await runAlertsForAll(db));
+      if (task === 'alerts') res.json({ ...(await runAlertsForAll(db)), embedded: await embedPendingLessons(db) });
       else if (task === 'digest') res.json(await sendWeeklyDigests(db));
       else res.status(400).json({ error: 'task must be alerts or digest' });
     } catch (err) {
@@ -60,6 +61,7 @@ export function startBackgroundJobs(db: Db) {
     const now = new Date();
     const day = now.toISOString().slice(0, 10);
     try {
+      await embedPendingLessons(db);
       if (day !== lastAlertsDay) {
         lastAlertsDay = day;
         await runAlertsForAll(db, now);

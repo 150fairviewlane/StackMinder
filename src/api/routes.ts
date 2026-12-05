@@ -3,6 +3,7 @@
 
 import express, { type NextFunction, type Request, type Response, type Router } from 'express';
 import { z } from 'zod';
+import { scheduleEmbedding } from '../search/semantic.js';
 import type { Client } from '@modelcontextprotocol/client';
 import { createApiKey } from '../auth/apiKeys.js';
 import { connectLovable, startLovableOAuth } from '../integrations/lovable.js';
@@ -42,6 +43,7 @@ export function asUser(db: Db, fn: Handler) {
     try {
       const userId = req.user!.id;
       const out = await withUser(db, userId, (tx) => fn(req, res, tx, userId));
+      if (req.method !== 'GET') scheduleEmbedding(db);
       if (!res.headersSent) res.json(out ?? { ok: true });
     } catch (err) {
       next(err);

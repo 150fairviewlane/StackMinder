@@ -6,6 +6,7 @@ import { saveLesson } from '../core/memory.js';
 import { defaultExtractor, type Extractor } from '../extraction/extract.js';
 import { PlanLimitError } from '../plans.js';
 import type { RawItem, RawKind } from './types.js';
+import { scheduleEmbedding } from '../search/semantic.js';
 
 export type ImportSource = 'github' | 'lovable' | 'sentry';
 
@@ -103,6 +104,7 @@ export async function runImport(opts: {
         [runId, items.length, created, stoppedByLimit ?? null],
       ),
     );
+    scheduleEmbedding(opts.db, 1000);
     return { runId, itemsSeen: items.length, newItems: fresh.length, lessonsCreated: created, lessonsMerged: merged, stoppedByLimit };
   } catch (err) {
     await withService(db, (tx) =>

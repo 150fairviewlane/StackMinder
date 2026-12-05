@@ -3,6 +3,8 @@
 // server, the dashboard API and the importers.
 
 import type { Tx } from '../db.js';
+import { config } from '../config.js';
+import { embedQuery, semanticEnabled, toVectorLiteral } from '../search/semantic.js';
 import { limitsFor, PlanLimitError } from '../plans.js';
 import { errorTitle, normalizeError } from './normalize.js';
 
@@ -38,6 +40,8 @@ export interface Lesson {
   fix_failed_count: number;
   status?: string;
   score?: number;
+  /** How a search found it: text, meaning or both. */
+  matched_by?: string;
 }
 
 export interface Rule {
@@ -281,17 +285,50 @@ export async function deleteLesson(tx: Tx, id: string): Promise<boolean> {
 export async function findSimilar(
   tx: Tx,
   query: string,
-  opts: { projectId?: string | null; limit?: number } = {},
+  opts: { projectId?: string | null; limit?: number; semantic?: boolean } = {},
 ): Promise<Lesson[]> {
+  const limit = opts.limit ?? 5;
   const signature = normalizeError(query);
   const r = await tx.query(
     `select s.*, p.name as project_name
        from search_lessons($1, $2, $3, $4) s
        left join projects p on p.id = s.project_id`,
-    [query.slice(0, 2000), signature || null, opts.projectId ?? null, opts.limit ?? 5],
+    [query.slice(0, 2000), signature || null, opts.projectId ?? null, limit],
   );
   // Drop very weak matches: they cost the agent attention for nothing.
-  return r.rows.filter((row: Lesson) => (row.score ?? 0) >= 0.02);
+  const text = (r.rows as Lesson[]).filter((row) => (row.score ?? 0) >= 0.02);
+  if (opts.semantic === false || !semanticEnabled()) return text;
+
+  const v = await embedQuery(query);
+  if (!v) return text;
+  const s = await tx.query(
+    `select s.*, p.name as project_name
+       from search_lessons_semantic($1::extensions.vector, $2, $3, $4) s
+       left join projects p on p.id = s.project_id`,
+    [toVectorLiteral(v), opts.projectId ?? null, limit, config.semanticMinSimilarity],
+  );
+  return fuseResults(text, s.rows as (Lesson & { similarity: number })[], limit);
+}
+
+/**
+ * Combine full-text and meaning matches with reciprocal rank fusion: a lesson
+ * found by both ranks highest; one found by only one still shows up.
+ */
+export function fuseResults(text: Lesson[], meaning: (Lesson & { similarity: number })[], limit: number): Lesson[] {
+  const K = 60;
+  const byId = new Map<string, { lesson: Lesson; rrf: number; how: Set<string> }>();
+  text.forEach((l, i) => byId.set(l.id, { lesson: l, rrf: 1 / (K + i + 1), how: new Set(['text']) }));
+  meaning.forEach((l, i) => {
+    const e = byId.get(l.id);
+    if (e) {
+      e.rrf += 1 / (K + i + 1);
+      e.how.add('meaning');
+    } else byId.set(l.id, { lesson: { ...l, score: l.score }, rrf: 1 / (K + i + 1), how: new Set(['meaning']) });
+  });
+  return [...byId.values()]
+    .sort((a, b) => b.rrf - a.rrf)
+    .slice(0, limit)
+    .map((e) => ({ ...e.lesson, matched_by: e.how.size === 2 ? 'both' : [...e.how][0] }) as Lesson);
 }
 
 // ---------------------------------------------------------------------------

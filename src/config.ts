@@ -16,6 +16,17 @@ export const config = {
   get databaseCaCert() {
     return env('SUPABASE_DB_CA_CERT')?.replace(/\\n/g, '\n');
   },
+  /** Voyage AI key for semantic search (optional). */
+  get voyageApiKey() {
+    return env('VOYAGE_API_KEY');
+  },
+  get embeddingModel() {
+    return env('EMBEDDING_MODEL') ?? 'voyage-4-lite';
+  },
+  /** Lessons found only by meaning must be at least this similar (0 to 1). */
+  get semanticMinSimilarity() {
+    return Number(env('SEMANTIC_MIN_SIMILARITY') ?? 0.55);
+  },
   get port() {
     return Number(env('PORT') ?? 3000);
   },

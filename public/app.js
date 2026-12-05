@@ -360,7 +360,7 @@ async function newProject() {
 function lessonCard(l, { onChange } = {}) {
   const track = l.fix_worked_count || l.fix_failed_count ? `held ${l.fix_worked_count}x, failed ${l.fix_failed_count}x` : null;
   return h('article.lesson',
-    h('div.spread', h('h3', l.title),
+    h('div.spread', h('h3', l.title, l.matched_by === 'meaning' ? h('span.pill.gray', { style: 'margin-left:8px;font-size:12px' }, 'similar meaning') : null),
       h('div.row', { style: 'gap:6px' },
         h('button.btn.small', { onclick: () => editLesson(l, onChange) }, 'Edit'),
         h('button.btn.small.danger', { onclick: async () => {
