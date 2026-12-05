@@ -36,3 +36,15 @@ Newest pieces are at the bottom of each section.
 - **Plan limits:** Free is exactly the brief (1 project, 2 tools, 500 memories). Paid limits were not in the brief, so I chose fair-use caps: Builder and Founding get unlimited projects and tools and 10,000 memories; Pro and Team get 50,000. Easy to change in `src/plans.ts`.
 - **All features are on every plan;** plans differ only by limits. The brief did not say which features are paid-only.
 - **Weak search matches are dropped** (score under 0.02) so agents are not distracted by noise. Up to 3 matches are returned for an error.
+
+## 3. GitHub importer
+
+- **A commit counts as a fix if its message says so** (fix, bug, error, crash, resolve, revert, failing...). Merge commits are skipped. Feature commits are ignored, so memory is not filled with "add dark mode".
+- **Cost guardrails:** at most 300 commits are listed and at most 60 fix commits have their diff fetched per import. Diffs are cut to 2,500 characters and lockfiles, images and Replit config files are left out. Diffs are used only during extraction and never stored.
+- **Import window is 90 days by default** (`IMPORT_WINDOW_DAYS`, 1 to 90), matching the brief's 60 to 90 day guardrail.
+- **replit.md is split into sections and only "lesson-like" sections are kept** (headings mentioning known issues, gotchas, fixes, notes, decisions, preferences and similar). Sections like "Stack" or "Overview" are context, not lessons.
+- **`.agents/memory/` files are read from the repository tree in one call** (`git/trees?recursive=1`), up to 100 files.
+- **Commits by Replit Agent are tagged with tool `replit`,** everything else `github`.
+- **GitHub access uses a fine-grained personal access token** pasted on the Integrations page, stored encrypted (AES-256-GCM, key from `ENCRYPTION_KEY`). A "Sign in with GitHub" OAuth app is easier for non-technical users but needs an app registered by Dave; listed as follow-up.
+- **No new dependency for GitHub;** a small fetch-based client (`src/integrations/github.ts`) is enough and is easy to test against a fake GitHub (`tests/helpers/fake-github.ts`).
+- **Each imported item has a stable reference** (repo@sha, file path + content hash), so running an import twice never creates duplicates.
