@@ -2,7 +2,7 @@
 // one sentence-block a user pastes once per tool so the agent checks memory
 // at the right moments. "strong" wording is used when the check rate is low.
 
-export type ToolId = 'replit' | 'claude' | 'chatgpt' | 'lovable' | 'cursor' | 'claude-code' | 'other';
+export type ToolId = 'replit' | 'claude' | 'chatgpt' | 'lovable' | 'cursor' | 'claude-code' | 'grok' | 'other';
 
 export const STANDARD_INSTRUCTION = `Use the DejaFixed memory tools:
 1. At the start of every task, call get_project_context with this project's name.
@@ -44,56 +44,74 @@ export function toolSetups(mcpUrl: string): ToolSetup[] {
     },
     {
       id: 'claude',
-      name: 'Claude (claude.ai)',
+      name: 'Claude',
       usesUrlKey: true,
       connect: [
-        'In Claude, open Settings, then Connectors, then "Add custom connector".',
+        'On claude.ai (web or desktop app), open Customize, then Connectors, and click "Add custom connector".',
         'Name: DejaFixed.',
-        `URL: ${mcpUrl}/YOUR_KEY (paste the full address shown next to your Claude key).`,
-        'Leave the OAuth fields empty and click Add. Turn the connector on in a chat with the tools menu.',
+        `Remote MCP server URL: ${mcpUrl}/YOUR_KEY (copy the full address shown next to your Claude key).`,
+        'Authentication: choose "No sign-in" (the key is already inside the address). Click Add.',
+        'In a chat, click + then Connectors and make sure DejaFixed is on. It also works in the Claude iPhone and iPad apps once added on the web.',
       ],
-      instructionWhere: 'Claude: open a Project, click "Set project instructions" and paste it there (or add it to your personal preferences).',
+      instructionWhere:
+        'Claude: click your initials, then Settings, then "Your Claude", and paste it under Instructions (applies to every chat). Or paste it into a Project\'s instructions.',
     },
     {
       id: 'chatgpt',
       name: 'ChatGPT',
       usesUrlKey: true,
       connect: [
-        'In ChatGPT, open Settings, then Apps & Connectors (turn on Developer mode under Advanced if asked), then "Create".',
-        'Name: DejaFixed.',
-        `MCP server URL: ${mcpUrl}/YOUR_KEY (the full address shown next to your ChatGPT key).`,
-        'Authentication: No authentication. Tick "I trust this application" and click Create.',
+        'In ChatGPT on the web, open chatgpt.com/plugins, click +, then "Add custom MCP server".',
+        'Name: DejaFixed. Description: Shared memory of past errors and fixes.',
+        `Server URL: ${mcpUrl}/YOUR_KEY (copy the full address shown next to your ChatGPT key).`,
+        'Authentication: No authentication (the key is already inside the address). Accept the warning, click "Create as a plugin", then install it.',
+        'In a chat, type @ and pick DejaFixed. ChatGPT asks before saving a lesson; reading memory runs without asking.',
       ],
-      instructionWhere: 'ChatGPT: paste it into Settings, Personalization, Custom instructions (or a Project\'s instructions).',
+      instructionWhere: 'ChatGPT: paste it into Settings, Personalization, Custom instructions (or into a Project\'s instructions).',
     },
     {
       id: 'lovable',
       name: 'Lovable',
       usesUrlKey: true,
       connect: [
-        'In Lovable, open Settings, then Integrations (or Connectors), then add a custom MCP server.',
-        'Name: DejaFixed.',
-        `URL: ${mcpUrl}/YOUR_KEY (the full address shown next to your Lovable key).`,
+        'In Lovable, open Connectors, click "Add custom", then choose "MCP server".',
+        'Server name: DejaFixed. Keep "Direct connection".',
+        `Server URL: ${mcpUrl}/YOUR_KEY (copy the full address shown next to your Lovable key).`,
+        'Authentication: No authentication (the key is already inside the address). Click "Add server". Lovable reads memory without asking and asks before saving.',
       ],
       instructionWhere:
-        'Lovable: open Project settings, then Knowledge, and paste it there. With Lovable connected on the Integrations page, DejaFixed can add it for you.',
+        'Lovable: open Project settings, then Knowledge, and paste it there. With Lovable connected on the Integrations page, DejaFixed can add it for you (push mode).',
     },
     {
       id: 'cursor',
-      name: 'Cursor',
+      name: 'Grok Build (Cursor)',
       usesUrlKey: false,
       connect: [
-        'In Cursor, open Settings, then MCP, then "Add new MCP server".',
-        `Paste this into mcp.json: {"mcpServers":{"dejafixed":{"url":"${mcpUrl}","headers":{"Authorization":"Bearer YOUR_KEY"}}}}`,
+        'Grok Build is the new name of Cursor. Open Customize in the sidebar, then MCP, and add a server, or edit the file ~/.cursor/mcp.json (all projects) or .cursor/mcp.json (one project).',
+        `Paste: {"mcpServers":{"dejafixed":{"url":"${mcpUrl}","headers":{"Authorization":"Bearer YOUR_KEY"}}}}`,
+        'Save. DejaFixed shows up with 7 tools under Customize, MCP.',
       ],
-      instructionWhere: 'Cursor: Settings, Rules, User Rules (or a .cursor/rules file in the project).',
+      instructionWhere: 'Grok Build: Customize, Rules, User Rules (every project), or put it in an AGENTS.md file at the top of the project.',
     },
     {
       id: 'claude-code',
       name: 'Claude Code',
       usesUrlKey: false,
-      connect: [`In a terminal: claude mcp add --transport http dejafixed ${mcpUrl} --header "Authorization: Bearer YOUR_KEY"`],
-      instructionWhere: 'Claude Code: paste it into CLAUDE.md in the project (or ~/.claude/CLAUDE.md for every project).',
+      connect: [
+        `In a terminal: claude mcp add --transport http --scope user dejafixed ${mcpUrl} --header "Authorization: Bearer YOUR_KEY"`,
+        'Check it with: claude mcp list (DejaFixed should say connected).',
+      ],
+      instructionWhere: 'Claude Code: paste it into ~/.claude/CLAUDE.md (every project) or the project\'s CLAUDE.md.',
+    },
+    {
+      id: 'grok',
+      name: 'Grok',
+      usesUrlKey: true,
+      connect: [
+        'Open grok.com/connectors, click "New Connector", then "Custom".',
+        `MCP server URL: ${mcpUrl}/YOUR_KEY (copy the full address shown next to your Grok key). No sign-in is needed.`,
+      ],
+      instructionWhere: 'Grok: paste it into Grok\'s custom instructions (in Settings), or at the start of a chat.',
     },
   ];
 }

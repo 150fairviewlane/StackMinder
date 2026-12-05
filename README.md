@@ -104,7 +104,7 @@ Only check at these three moments.
 
 Within a day or two the **Memory check rate** panel on the Overview page shows how often Replit actually checks. If it shows "Fix it", click it: it walks you through stronger wording and other steps.
 
-**Other tools** (Claude, ChatGPT, Lovable, Cursor, Claude Code): the **Setup** page has a tab for each with the exact steps. Create a separate key for each tool, so the check-rate panel can tell them apart.
+**Other tools** (Claude, ChatGPT, Lovable, Grok Build/Cursor, Claude Code, Grok): the **Setup** page has a tab for each with the exact steps, and [docs/CONNECTING.md](docs/CONNECTING.md) has the full guide with troubleshooting. Create a separate key for each tool, so the check-rate panel can tell them apart.
 
 ---
 

@@ -179,3 +179,12 @@ Reviewed every entry point (MCP, dashboard API, webhooks, OAuth callback, cron, 
 - **`tests/e2e.test.ts` (part of `npm test`):** one test that walks a new user's first week through the real HTTP server, a real MCP client and real Postgres: sign up, get the Free plan, create keys for two tools (one with the key in a header, one in the URL), hit the Free 2-tool limit, Replit saves a lesson, Claude finds it later on a different table and marks it as held, the dashboard shows it everywhere (lessons, search, check rate, context pack), a second user sees none of it (API and MCP, and cannot mark the first user's fix), a removed key is cut off at once, a deleted lesson is gone for every tool. Only Supabase's sign-in check is simulated.
 - **`tests/browser/dashboard.e2e.mjs` (`npm run test:browser`):** 21 checks in headless Chrome at iPad size: sign-in page, demo overview, alerts and "Show more", Fix it ladder, add/search/edit/delete a lesson, project page, setup tabs, demo key creation refused, every other page, no sideways scrolling on a phone, no browser errors. Kept out of `npm test` because Replit has no Chrome by default; it uses `playwright-core` with the system Chrome (`CHROME_PATH`).
 - **Found and fixed by the browser test:** the menu showed on the sign-in page (CSS overrode `hidden`).
+
+## A3. Connection guides
+
+- **Every step re-checked against the products' own help pages on Dec 5, 2026,** and the Setup page and `docs/CONNECTING.md` now say the same thing. Changes found: Claude moved connectors to Customize > Connectors with a "No sign-in" option; ChatGPT now adds MCP servers as plugins at chatgpt.com/plugins; Lovable has its own "Add custom > MCP server" chat connector; **Cursor was renamed Grok Build** (Nov 30, 2026; config still in `.cursor/mcp.json`).
+- **Kept the internal id `cursor`** for Grok Build so existing keys and check-rate history keep working; only the name shown changed.
+- **Added Grok (chat)** as a tool, since the brief lists Grok and it now supports custom connectors by URL.
+- **Claude, ChatGPT, Lovable and Grok use the key-in-address form,** because their header support is missing, in beta, or undocumented. Header form stays for Replit, Grok Build and Claude Code. The guide tells people to treat the address like a password and how to revoke it.
+- **Claude Code uses `--scope user`** so one setup covers every project.
+- **Not verified:** the ChatGPT custom-instructions menu name (its help page would not load) and where Grok keeps custom instructions; both are worded loosely and flagged in the guide.
