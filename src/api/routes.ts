@@ -13,6 +13,8 @@ import { runImport } from '../importers/runner.js';
 import { parseRepo } from '../integrations/github.js';
 import { connectedProviders, deleteSecret, getSecret, saveSecret, type Provider } from '../integrations/secrets.js';
 import { limitsFor, PlanLimitError } from '../plans.js';
+import { openAlerts, refreshAlerts } from '../alerts/engine.js';
+import { buildDigest } from '../alerts/digest.js';
 import { FIX_LADDER, STANDARD_INSTRUCTION, STRONG_INSTRUCTION, toolSetups } from '../setup/instructions.js';
 
 export interface ApiDeps {
@@ -286,6 +288,23 @@ export function apiRouter(deps: ApiDeps): Router {
       next(err);
     }
   });
+
+  // --- Alerts and digest ---------------------------------------------------
+  r.get('/alerts', asUser(db, async (_req, _res, tx) => ({ alerts: await openAlerts(tx) })));
+
+  r.post('/alerts/refresh', asUser(db, async (_req, _res, tx, userId) => ({ added: await refreshAlerts(tx, userId) })));
+
+  r.post('/alerts/:id/dismiss', asUser(db, async (req, _res, tx) => {
+    const r2 = await tx.query(`update alerts set status = 'dismissed' where id = $1`, [uuid.parse(req.params.id)]);
+    if (!r2.rowCount) throw new HttpError(404, 'Alert not found.');
+    return { ok: true };
+  }));
+
+  r.get('/digest/preview', asUser(db, async (_req, _res, tx, userId) => {
+    await refreshAlerts(tx, userId);
+    const d = await buildDigest(tx);
+    return { subject: d.subject, html: d.html, text: d.text };
+  }));
 
   // --- Imports -------------------------------------------------------------
   r.get('/imports', asUser(db, async (_req, _res, tx) => ({

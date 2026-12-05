@@ -75,3 +75,16 @@ Newest pieces are at the bottom of each section.
 - **Imports run in the background;** the dashboard says "Import started" and shows the result in the project page.
 - **Deleting a project keeps its lessons** under "All projects" (lessons are worth more than the project grouping).
 - **Tool setup steps for Replit, Claude, ChatGPT, Lovable, Cursor and Claude Code are written from each product's current settings layout as best known. Menu names change often: needs a live check.**
+
+## 6. Alerts engine and weekly digest
+
+- **Five alert kinds,** each with a dedupe key so the same warning is never raised twice and dismissed alerts stay dismissed:
+  - *Recurring error:* a lesson seen 3+ times in 30 days (raised again at 5 and 10).
+  - *Fix not holding:* a remembered fix failed at least twice and more often than it worked.
+  - *Fix not yet applied (sibling projects):* a fix from the last 30 days in project A, where project B shares a specific technology tag (stripe, supabase, resend...) and has no similar lesson. Generic tags like "api" or "react" do not count. At most 5 per run.
+  - *Outdated note:* a lesson nobody has needed or confirmed in 120+ days. The brief's example ("memory says Checkout but commits moved to Elements") needs AI comparison of new commits against old lessons; the age-based version is the safe v1. Smarter detection is follow-up work.
+  - *Tool stopped checking memory:* check rate under 50%, or silent for 14+ days. Raised at most once a week per tool.
+- **Ranking "by what it is costing you":** fixes that do not hold first, then recurring errors, sibling fixes, check-rate problems, outdated notes. No dollar estimates, because DejaFixed cannot see real credit spend; the digest reports facts (errors answered from memory, checks, new lessons, fixes that held).
+- **Weekly digest goes out on Mondays from 13:00 UTC** (8 AM Eastern in winter, 9 AM in summer), at most once per user per week, only if the user opted in and had any activity or alerts. Built as a table-based HTML email (works in Gmail and Apple Mail) plus a plain-text version. All lesson text is escaped.
+- **Email provider: Resend** (one HTTP call, simple API key, free tier). Without `RESEND_API_KEY`, digests are still built and stored (an outbox) and can be previewed from the Account page. **Needs live check** with a real Resend key and a verified sending domain.
+- **Scheduling:** an in-process hourly timer (for always-on deployments), plus `POST /internal/cron?task=alerts|digest` protected by `CRON_SECRET` for Replit Scheduled Deployments or any cron service, because autoscale deployments sleep and timers do not fire.

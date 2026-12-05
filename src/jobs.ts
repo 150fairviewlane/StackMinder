@@ -1,0 +1,66 @@
+// Background work: daily alerts and the Monday digest.
+//
+// Two ways to trigger it:
+// 1. In-process timer (works when the Replit deployment is always on,
+//    e.g. a Reserved VM).
+// 2. POST /internal/cron?task=alerts|digest with header
+//    "Authorization: Bearer <CRON_SECRET>" from a Replit Scheduled
+//    Deployment or any cron service (works with autoscale, which sleeps).
+
+import type { Express } from 'express';
+import { config } from './config.js';
+import { withUser, type Db } from './db.js';
+import { refreshAlerts } from './alerts/engine.js';
+import { sendWeeklyDigests } from './alerts/digest.js';
+
+export async function runAlertsForAll(db: Db, now = new Date()) {
+  const users = (await db.query(`select id from profiles`)).rows as { id: string }[];
+  let added = 0;
+  for (const u of users) {
+    try {
+      added += await withUser(db, u.id, (tx) => refreshAlerts(tx, u.id, now));
+    } catch (err) {
+      console.warn(`[alerts] failed for one user: ${(err as Error).message}`);
+    }
+  }
+  return { users: users.length, added };
+}
+
+export function mountCron(app: Express, db: Db) {
+  app.post('/internal/cron', async (req, res) => {
+    const secret = config.cronSecret;
+    if (!secret || req.headers.authorization !== `Bearer ${secret}`) {
+      res.status(401).json({ error: 'unauthorized' });
+      return;
+    }
+    const task = String(req.query.task ?? '');
+    try {
+      if (task === 'alerts') res.json(await runAlertsForAll(db));
+      else if (task === 'digest') res.json(await sendWeeklyDigests(db));
+      else res.status(400).json({ error: 'task must be alerts or digest' });
+    } catch (err) {
+      console.error('[cron]', err);
+      res.status(500).json({ error: (err as Error).message });
+    }
+  });
+}
+
+/** Hourly tick: alerts once a day, digest on Mondays from 13:00 UTC (8 or 9 AM Eastern). */
+export function startBackgroundJobs(db: Db) {
+  let lastAlertsDay = '';
+  const tick = async () => {
+    const now = new Date();
+    const day = now.toISOString().slice(0, 10);
+    try {
+      if (day !== lastAlertsDay) {
+        lastAlertsDay = day;
+        await runAlertsForAll(db, now);
+      }
+      if (now.getUTCDay() === 1 && now.getUTCHours() >= 13) await sendWeeklyDigests(db, now);
+    } catch (err) {
+      console.warn('[jobs]', (err as Error).message);
+    }
+  };
+  setTimeout(tick, 30_000);
+  return setInterval(tick, 60 * 60 * 1000);
+}

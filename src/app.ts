@@ -7,6 +7,7 @@ import type { Db } from './db.js';
 import { mountMcp } from './mcp/http.js';
 import { requireUser, supabaseVerifier, type TokenVerifier } from './api/auth.js';
 import { apiErrorHandler, apiRouter } from './api/routes.js';
+import { mountCron } from './jobs.js';
 
 export interface AppDeps {
   db: Db;
@@ -41,6 +42,10 @@ export function createApp(deps: AppDeps): Express {
   app.use('/mcp', express.json({ limit: '1mb' }));
   mountMcp(app, deps.db);
 
+  // Scheduled jobs (alerts, weekly digest) for an external scheduler.
+  app.use('/internal', express.json());
+  mountCron(app, deps.db);
+
   // Public settings the dashboard needs to show the sign-in form.
   app.get('/api/config', (_req, res) => {
     res.json({
@@ -65,7 +70,7 @@ export function createApp(deps: AppDeps): Express {
     res.sendFile(require.resolve('@supabase/supabase-js/dist/umd/supabase.js'));
   });
   app.use(express.static(PUBLIC_DIR, { extensions: ['html'], maxAge: '5m' }));
-  app.get(/^\/(?!api|mcp|vendor).*/, (_req, res) => res.sendFile(path.join(PUBLIC_DIR, 'index.html')));
+  app.get(/^\/(?!api|mcp|vendor|internal).*/, (_req, res) => res.sendFile(path.join(PUBLIC_DIR, 'index.html')));
 
   return app;
 }
