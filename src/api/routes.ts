@@ -7,6 +7,7 @@ import type { Client } from '@modelcontextprotocol/client';
 import { createApiKey } from '../auth/apiKeys.js';
 import { connectLovable, startLovableOAuth } from '../integrations/lovable.js';
 import { fetchLovableHistory, pushLovableKnowledge } from '../importers/lovable.js';
+import { runSentryImport } from '../importers/sentry.js';
 import { config } from '../config.js';
 import { withUser, type Db, type Tx } from '../db.js';
 import * as mem from '../core/memory.js';
@@ -435,6 +436,24 @@ export function apiRouter(deps: ApiDeps): Router {
       }
     } catch (err) {
       next(err instanceof HttpError ? err : new HttpError(502, `Lovable did not accept the update: ${(err as Error).message}`));
+    }
+  });
+
+  // --- Sentry --------------------------------------------------------------
+  r.post('/projects/:id/import/sentry', async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const project = await withUser(db, userId, (tx) => mem.findProject(tx, uuid.parse(req.params.id)));
+      if (!project) throw new HttpError(404, 'Project not found.');
+      if (!project.sentry_org || !project.sentry_project) throw new HttpError(400, 'Add the Sentry organization and project to this project first.');
+      const token = await getSecret(db, userId, 'sentry');
+      if (!token) throw new HttpError(400, 'Connect Sentry on the Integrations page first.');
+      const run = runSentryImport({ db, userId, project, token, fetchImpl: deps.fetchImpl });
+      run.catch((err) => console.warn('[import] sentry import failed:', err.message));
+      if (req.query.wait === '1') res.json(await run);
+      else res.status(202).json({ started: true });
+    } catch (err) {
+      next(err);
     }
   });
 

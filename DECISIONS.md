@@ -116,3 +116,12 @@ Newest pieces are at the bottom of each section.
 - **Which chat messages become lessons:** a user message that describes a problem (error, broken, not working, blank, crash...) paired with the agent's next reply. Edits are kept when their description says they fixed something. Lovable does not document the output fields of these tools, so parsing accepts several likely field names. **Needs live check** against a real Lovable project.
 - **Up to 6 pages of 50 messages and edits per import,** stopping once the import window (90 days) is passed.
 - **Push mode for Lovable writes into project knowledge.** `set_project_knowledge` replaces the whole text, so DejaFixed reads it first and replaces only its own marked block, keeping the user's text. If the result would pass Lovable's 10,000 character limit, DejaFixed trims its own lessons, never the user's text.
+
+## 10. Sentry importer
+
+- **Uses Sentry's Organization Issues endpoint** (`GET /api/0/organizations/{org}/issues/?project=...`), because Sentry's docs mark the older per-project issues endpoint as deprecated. Bearer token with `event:read` (plus `project:read`, `org:read`). `SENTRY_API_URL` can point at the EU region or self-hosted Sentry.
+- **Only `error` and `fatal` issues** seen in the import window (90 days), most frequent first, up to 2 pages of 100.
+- **"Linked to known fixes":** each production error is searched against memory. If a lesson with a fix matches well (score 0.3+, from any project), DejaFixed raises an alert ("Production error has a known fix", with the fix) and counts it as seen again. It does not create a duplicate lesson.
+- **Errors with no known fix are saved as open problems** (lesson with an empty fix, tagged with event and user counts). They show up in `find_similar_error` as "seen before, no fix recorded", and when an agent later saves the fix through `save_lesson`, it merges into that same lesson.
+- **Issue details beyond the list** (latest event, stack frames) are not fetched in v1. The issue title and metadata already carry the error type and message, which is what matching needs, and it keeps each import to one or two API calls.
+- **Needs live check** with a real Sentry token and project.
