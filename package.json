@@ -14,7 +14,8 @@
     "test": "vitest run",
     "db:setup": "tsx scripts/db-setup.ts",
     "db:seed-demo": "tsx scripts/seed-demo.ts",
-    "stripe:setup": "tsx scripts/stripe-setup.ts"
+    "stripe:setup": "tsx scripts/stripe-setup.ts",
+    "test:browser": "node tests/browser/dashboard.e2e.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
@@ -36,6 +37,7 @@
     "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
     "@types/supertest": "^7.2.1",
+    "playwright-core": "^1.63.0",
     "supertest": "^7.3.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"

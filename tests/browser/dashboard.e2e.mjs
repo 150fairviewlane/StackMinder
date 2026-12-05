@@ -1,0 +1,137 @@
+// Browser end-to-end check of the dashboard, the way a person uses it on an
+// iPad. Starts DejaFixed in demo mode on a scratch database, then clicks
+// through every page in headless Chrome.
+//
+//   npm run test:browser
+//
+// Needs Chrome or Chromium installed (set CHROME_PATH if it is not at
+// /usr/bin/google-chrome) and a local Postgres (TEST_DATABASE_URL's server).
+// Not part of `npm test`, because Replit does not have Chrome by default.
+
+import { spawn } from 'node:child_process';
+import { setTimeout as wait } from 'node:timers/promises';
+import pg from 'pg';
+import { chromium } from 'playwright-core';
+
+const admin = (process.env.TEST_DATABASE_URL ?? 'postgresql://postgres@localhost:5432/dejafixed_test').replace(/\/[^/]+$/, '/postgres');
+const dbName = 'dejafixed_browser';
+const dbUrl = admin.replace(/\/postgres$/, `/${dbName}`);
+const port = 3998;
+const base = `http://localhost:${port}`;
+
+const c = new pg.Client({ connectionString: admin });
+await c.connect();
+await c.query(`drop database if exists ${dbName} with (force)`);
+await c.query(`create database ${dbName}`);
+await c.end();
+const shim = new pg.Client({ connectionString: dbUrl });
+await shim.connect();
+await shim.query((await import('node:fs')).readFileSync(new URL('../../db/local/supabase-shim.sql', import.meta.url), 'utf8'));
+await shim.end();
+
+const app = spawn('npx', ['tsx', 'src/index.ts'], {
+  env: { ...process.env, SUPABASE_DB_URL: dbUrl, DEMO_MODE: 'true', PORT: String(port), APP_URL: base, RUN_BACKGROUND_JOBS: 'false', SUPABASE_URL: 'https://example.supabase.co', SUPABASE_ANON_KEY: 'anon' },
+  stdio: ['ignore', 'pipe', 'inherit'],
+  detached: true, // own process group, so the whole server stops at the end
+});
+const stopApp = () => { try { process.kill(-app.pid, 'SIGTERM'); } catch {} };
+process.on('exit', stopApp);
+let ready = false;
+app.stdout.on('data', (d) => { if (String(d).includes('is running')) ready = true; });
+for (let i = 0; i < 60 && !ready; i++) await wait(500);
+if (!ready) throw new Error('DejaFixed did not start');
+
+const failures = [];
+const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failures.push(what); };
+
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome' });
+try {
+  const page = await browser.newPage({ viewport: { width: 820, height: 1180 }, hasTouch: true });
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource.*(403|example\.supabase)/.test(m.text())) errors.push(m.text()); });
+  page.on('dialog', (d) => d.accept());
+  const go = async (hash) => { await page.evaluate((h) => (location.hash = h), hash); await page.waitForTimeout(700); };
+  const visible = async (text) => (await page.getByText(text, { exact: false }).first().isVisible().catch(() => false));
+
+  await page.goto(base);
+  await page.waitForTimeout(800);
+  check(await visible('Sign in to DejaFixed'), 'sign-in page shows');
+  check(!(await page.locator('#nav').isVisible()), 'menu hidden before sign-in');
+
+  await page.getByRole('button', { name: 'Open the demo' }).click();
+  await page.waitForTimeout(1200);
+  check(await visible('Hi Demo builder'), 'demo overview opens');
+  check(await visible('Heads up'), 'alerts shown');
+  const more = page.getByRole('button', { name: /Show \d+ more/ });
+  if (await more.count()) { await more.click(); await page.waitForTimeout(200); }
+  check(await visible('Possibly outdated'), 'all alerts listed after Show more');
+  check(await visible('Memory check rate'), 'check-rate panel shown');
+
+  // Fix it ladder
+  await page.getByRole('button', { name: 'Fix it' }).first().click();
+  await page.waitForTimeout(400);
+  check(await visible('Step 1 of 6'), 'Fix it dialog step 1');
+  await page.getByRole('button', { name: /Next step/ }).click();
+  await page.waitForTimeout(600);
+  check(await visible('Step 2 of 6'), 'Fix it moves to step 2');
+  await page.getByRole('button', { name: 'Close' }).click();
+
+  // Add, find, edit and delete a lesson
+  await go('#/memories');
+  await page.getByRole('button', { name: 'Add a lesson' }).click();
+  await page.getByLabel('Title').fill('Browser test: Vite env var undefined');
+  await page.getByLabel('What went wrong').fill('import.meta.env.VITE_KEY was undefined in production');
+  await page.getByLabel('What fixed it').fill('Prefix the secret with VITE_ and rebuild');
+  await page.getByLabel('Tags (comma separated)').fill('vite, env');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.waitForTimeout(800);
+  check(await visible('Browser test: Vite env var undefined'), 'new lesson appears');
+  await page.getByPlaceholder('Search lessons').fill('Vite env');
+  await page.waitForTimeout(900);
+  check((await page.locator('.lesson, .card').filter({ hasText: 'Browser test' }).count()) >= 1, 'search finds the new lesson');
+  const card = page.locator('article.lesson').filter({ hasText: 'Browser test: Vite env var undefined' }).first();
+  await card.getByRole('button', { name: 'Edit' }).click();
+  await page.getByLabel('Title').fill('Browser test: Vite env var missing');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.waitForTimeout(800);
+  check(await visible('Browser test: Vite env var missing'), 'edit saved');
+  await page.locator('article.lesson').filter({ hasText: 'Browser test: Vite env var missing' }).first().getByRole('button', { name: 'Delete' }).click();
+  await page.waitForTimeout(800);
+  check(!(await visible('Browser test: Vite env var missing')), 'delete removes it');
+
+  // Project page
+  await go('#/');
+  await page.locator('a.card', { hasText: 'Client Portal' }).click();
+  await page.waitForTimeout(900);
+  check(await visible('Import history') && await visible('Copy context pack'), 'project page shows imports and context pack');
+
+  // Setup: tabs and the standing instruction; demo cannot create keys
+  await go('#/setup');
+  check(await visible('Use the DejaFixed memory tools'), 'standing instruction shown');
+  await page.getByRole('button', { name: 'Claude Code' }).click();
+  await page.waitForTimeout(300);
+  check(await visible('claude mcp add'), 'Claude Code tab shows its command');
+  await page.getByRole('button', { name: /Create .* key/ }).first().click();
+  await page.waitForTimeout(600);
+  check(await visible('Not available in the demo'), 'demo cannot create keys');
+
+  for (const [hash, text] of [['#/rules', 'Rules'], ['#/integrations', 'GitHub'], ['#/account', 'Builder']]) {
+    await go(hash);
+    check(await visible(text), `${hash} opens`);
+  }
+
+  // Phone size: nothing wider than the screen
+  await page.setViewportSize({ width: 390, height: 844 });
+  await go('#/');
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  check(overflow <= 1, `no sideways scrolling on a phone (overflow ${overflow}px)`);
+
+  check(errors.length === 0, `no browser errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
+} finally {
+  await browser.close();
+  stopApp();
+}
+console.log(failures.length ? `\n${failures.length} check(s) failed` : '\nAll browser checks passed');
+process.exit(failures.length ? 1 : 0);
