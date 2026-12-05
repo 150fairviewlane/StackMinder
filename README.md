@@ -57,7 +57,10 @@ Optional, add any time later:
 |---|---|
 | `ANTHROPIC_API_KEY` | Smarter lesson extraction during imports (uses Claude Haiku, the smallest model, in batches of 20). Without it, simple built-in rules are used. |
 | `RESEND_API_KEY`, `DIGEST_FROM_EMAIL` | The Monday digest email (Resend account with your domain verified). |
-| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_BUILDER_MONTHLY`, `STRIPE_PRICE_BUILDER_YEARLY`, `STRIPE_PRICE_FOUNDING_MONTHLY`, `FOUNDING_SPOTS` | Paid plans. See "Turn on payments" below. |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, the six `STRIPE_PRICE_...` values, `FOUNDING_SPOTS` | Paid plans (Builder, Founding, Pro, Team). See "Turn on payments" below. |
+| `VOYAGE_API_KEY` | Smarter search: finds past fixes by meaning, not only by matching words. See "Smarter search" below. |
+| `TRUST_PROXY` = `1` | Correct per-visitor rate limits behind Replit's proxy (the default is already 1). |
+| `SUPABASE_DB_CA_CERT` | Fully verified database connection. Supabase **Database settings**, **SSL**, download the certificate, open it and paste the whole text. |
 | `DEMO_MODE` = `true` | Adds an "Open the demo" button with sample data on the sign-in page. Only for showing people. Turn it off for real users. |
 
 The full list with explanations is in `.env.example`.
@@ -132,18 +135,38 @@ select cron.schedule('dejafixed-digest', '0 13 * * 1', $$
   select net.http_post(url := 'https://dejafixed.replit.app/internal/cron?task=digest',
                        headers := jsonb_build_object('Authorization', 'Bearer YOUR_CRON_SECRET'));
 $$);
+select cron.schedule('dejafixed-autopilot', '0 9 * * *', $$
+  select net.http_post(url := 'https://dejafixed.replit.app/internal/cron?task=autopilot',
+                       headers := jsonb_build_object('Authorization', 'Bearer YOUR_CRON_SECRET'));
+$$);
 ```
-Times are UTC: alerts at 6 or 7 AM Eastern daily, digest Mondays at 8 or 9 AM Eastern. A digest is sent at most once per person per week, so a repeat call is harmless.
+Times are UTC: autopilot (Pro auto-sync and auto-PRs) at 4 or 5 AM Eastern, alerts at 6 or 7 AM Eastern daily, digest Mondays at 8 or 9 AM Eastern. Each job checks what is due, so a repeat call is harmless.
 
 ### Turn on payments (Stripe)
 1. In Stripe, stay in **Test mode** first. Copy the secret key (`sk_test_...`) into the `STRIPE_SECRET_KEY` secret.
-2. In the Replit **Shell**, run `npm run stripe:setup`. It creates the product and three prices (Builder $10/mo, Builder $99/yr, Founding $5/mo) and prints three `STRIPE_PRICE_...` lines. Add them as secrets.
+2. In the Replit **Shell**, run `npm run stripe:setup`. It creates the products and six prices (Builder $10/mo, Builder $99/yr, Founding $5/mo, Founding $49/yr, Pro $29/mo, Team $15 per seat per month) and prints six `STRIPE_PRICE_...` lines. Add them as secrets. (Skip `STRIPE_PRICE_FOUNDING_YEARLY` if you don't want to offer a yearly Founding price.)
 3. Stripe **Developers**, **Webhooks**, **Add endpoint**: URL `https://<your address>/webhooks/stripe`, events `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`. Copy its signing secret (`whsec_...`) into `STRIPE_WEBHOOK_SECRET`.
 4. Optional: `FOUNDING_SPOTS` = `100` to stop selling Founding after 100 subscribers.
+4b. Stripe **Settings**, **Billing**, **Customer portal**: turn on "Customers can switch plans" (so people can move from Builder to Pro) and "Customers can update quantities" (so team owners can add seats). Add all four products to the portal.
 5. Publish again, then on the **Account** page buy each plan with the test card `4242 4242 4242 4242`. When it all works, repeat with live keys.
 
+### Teams
+Anyone can create a team on the **Team** page. To invite people, the team owner buys the Team plan ($15 per person per month, at least 2 seats). Invites go by email through Resend when it is set up; the invite link is always shown on screen too, so you can send it yourself. On a project's settings, **Who can see this project** shares it with a team. Only shared projects are visible to teammates: personal projects, keys and connections stay private.
+
+### Pro autopilot
+On Pro (or Team), each project's page has an **Autopilot** card:
+- **Import new history every day** from GitHub, Sentry and Lovable (whichever you connected).
+- **Open a lessons pull request every week** for `replit.md`, `AGENTS.md` or `CLAUDE.md`. Nothing changes until you merge it, and no pull request is opened when nothing is new.
+On Autoscale, add the `dejafixed-autopilot` schedule above. On Reserved VM it runs by itself.
+
+### Smarter search (optional)
+By default DejaFixed finds past fixes by matching words in the error. With `VOYAGE_API_KEY` set, it also finds fixes that mean the same thing in different words ("login keeps looping" finds "session cookie expired"). Get a key at voyageai.com (it has a free allowance; normal use costs pennies). Supabase already has the needed `vector` extension, and the app turns it on by itself. Lesson text and search text are sent to Voyage when this is on.
+
+### Export
+Everyone, on every plan, can download all their memory from the **Account** page as JSON or Markdown.
+
 ### Demo data
-`npm run db:seed-demo` (in the Replit Shell) creates or resets a demo account with three sample projects. With `DEMO_MODE=true` it is created automatically.
+`npm run db:seed-demo` (in the Replit Shell) creates or resets a demo account with three sample projects and a sample team. With `DEMO_MODE=true` it is created automatically.
 
 ---
 
@@ -151,6 +174,7 @@ Times are UTC: alerts at 6 or 7 AM Eastern daily, digest Mondays at 8 or 9 AM Ea
 
 - Node.js 22 + TypeScript (run directly with `tsx`, no build step), Express 5, MCP TypeScript SDK v2 (Streamable HTTP, stateless), Postgres via `pg`, Supabase Auth on the dashboard, plain JavaScript dashboard in `public/`.
 - Row-level security is enforced on every request: the server switches to the `authenticated` role with the user's id for each transaction (`src/db.ts`).
-- `npm test` runs 82 tests against a real local Postgres (set `TEST_DATABASE_URL`, default `postgresql://postgres@localhost:5432/dejafixed_test`). `npm run typecheck` checks types.
-- Layout: `db/` schema, `src/mcp` MCP tools, `src/core` memory and search, `src/importers` GitHub/Lovable/Sentry, `src/extraction` lesson extraction, `src/alerts` alerts and digest, `src/packs` context pack and push mode, `src/billing` Stripe, `src/api` dashboard API, `src/demo` demo data.
+- `npm test` runs 120 tests against a real local Postgres (set `TEST_DATABASE_URL`, default `postgresql://postgres@localhost:5432/dejafixed_test`). The semantic search tests need the pgvector extension in that Postgres (for example `apt install postgresql-16-pgvector`). `npm run typecheck` checks types. `npm run test:browser` starts the app with demo data and checks every page in headless Chrome at iPad and phone sizes (needs Chrome; set `CHROME_PATH` if it is not at `/usr/bin/google-chrome`).
+- The app applies `db/schema.sql` (and `db/vector.sql` when pgvector is available) on every start, under an advisory lock. Both files are safe to run again.
+- Layout: `db/` schema, `src/mcp` MCP tools, `src/core` memory and search, `src/importers` GitHub/Lovable/Sentry, `src/extraction` lesson extraction, `src/alerts` alerts and digest, `src/packs` context pack and push mode, `src/billing` Stripe, `src/api` dashboard API, `src/demo` demo data, `src/teams` team workspaces, `src/search` semantic search, `src/automation` Pro autopilot, `src/security` rate limits and headers.
 - Every judgment call is written down in `DECISIONS.md`. Progress and what still needs a live check is in `STATUS.md`.

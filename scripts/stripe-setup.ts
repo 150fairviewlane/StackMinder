@@ -1,6 +1,6 @@
 // Creates the DejaFixed products and prices in your Stripe account (run once
 // in test mode, once in live mode). Safe to run again: it reuses prices with
-// the same lookup key. Prints the three STRIPE_PRICE_* values to put in
+// the same lookup key. Prints the six STRIPE_PRICE_* values to put in
 // Replit Secrets.
 //
 // Usage (Replit Shell): npm run stripe:setup
