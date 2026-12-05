@@ -8,6 +8,8 @@ import { createApiKey } from '../auth/apiKeys.js';
 import { connectLovable, startLovableOAuth } from '../integrations/lovable.js';
 import { fetchLovableHistory, pushLovableKnowledge } from '../importers/lovable.js';
 import { runSentryImport } from '../importers/sentry.js';
+import type Stripe from 'stripe';
+import { createCheckout, createPortal, foundingOpen, PRICE_KEYS, priceId, stripeClient } from '../billing/stripe.js';
 import { config } from '../config.js';
 import { withUser, type Db, type Tx } from '../db.js';
 import * as mem from '../core/memory.js';
@@ -29,6 +31,7 @@ export interface ApiDeps {
   fetchImpl?: typeof fetch;
   /** Opens an MCP client to Lovable for a user (tests pass a fake). */
   lovableClient?: (userId: string) => Promise<Client>;
+  stripe?: Stripe | null;
 }
 
 type Handler = (req: Request, res: Response, tx: Tx, userId: string) => Promise<unknown>;
@@ -454,6 +457,42 @@ export function apiRouter(deps: ApiDeps): Router {
       else res.status(202).json({ started: true });
     } catch (err) {
       next(err);
+    }
+  });
+
+  // --- Billing -------------------------------------------------------------
+  const stripe = () => (deps.stripe !== undefined ? deps.stripe : stripeClient());
+
+  r.get('/billing', asUser(db, async (_req, _res, tx, userId) => {
+    const sub = (await tx.query(`select plan, status, current_period_end from subscriptions where user_id = $1`, [userId])).rows[0] ?? null;
+    return {
+      enabled: Boolean(stripe() && PRICE_KEYS.some((k) => priceId(k))),
+      prices: PRICE_KEYS.filter((k) => priceId(k)),
+      founding_open: await foundingOpen(db),
+      subscription: sub,
+    };
+  }));
+
+  r.post('/billing/checkout', async (req, res, next) => {
+    try {
+      const s = stripe();
+      if (!s) throw new HttpError(503, 'Payments are not switched on yet.');
+      const { price } = z.object({ price: z.enum(['builder_monthly', 'builder_yearly', 'founding_monthly']) }).parse(req.body);
+      if (price === 'founding_monthly' && !(await foundingOpen(db))) throw new HttpError(409, 'Founding spots are all taken.');
+      if (!priceId(price)) throw new HttpError(503, 'That plan is not available yet.');
+      res.json({ url: await createCheckout({ stripe: s, db, userId: req.user!.id, email: req.user!.email, price }) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  r.post('/billing/portal', async (req, res, next) => {
+    try {
+      const s = stripe();
+      if (!s) throw new HttpError(503, 'Payments are not switched on yet.');
+      res.json({ url: await createPortal({ stripe: s, db, userId: req.user!.id }) });
+    } catch (err) {
+      next(err instanceof HttpError ? err : new HttpError(400, (err as Error).message));
     }
   });
 

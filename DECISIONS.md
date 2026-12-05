@@ -125,3 +125,14 @@ Newest pieces are at the bottom of each section.
 - **Errors with no known fix are saved as open problems** (lesson with an empty fix, tagged with event and user counts). They show up in `find_similar_error` as "seen before, no fix recorded", and when an agent later saves the fix through `save_lesson`, it merges into that same lesson.
 - **Issue details beyond the list** (latest event, stack frames) are not fetched in v1. The issue title and metadata already carry the error type and message, which is what matching needs, and it keeps each import to one or two API calls.
 - **Needs live check** with a real Sentry token and project.
+
+## 11. Stripe Checkout
+
+- **Stripe Checkout in subscription mode,** hosted by Stripe, so no card details ever touch DejaFixed. The Billing Portal (also hosted by Stripe) handles cancel, card changes and invoices.
+- **Plans sold in Phase 1: Builder $10/month, Builder $99/year, Founding $5/month for life.** Free needs no checkout. Pro ($29) and Team ($15/seat) are in the plan limits table but not sold yet, since the brief puts them later.
+- **Prices live in Stripe, not in code.** `npm run stripe:setup` creates the product and three prices (with lookup keys `dejafixed_builder_monthly`, etc., so running it twice reuses them) and prints the `STRIPE_PRICE_*` lines to paste into Replit Secrets.
+- **Founding is "for life" because the price never changes on that subscription.** Founding sales can be capped with `FOUNDING_SPOTS` (counts active Founding subscriptions) or closed with `FOUNDING_OPEN=false`.
+- **The plan comes only from Stripe webhooks** (`checkout.session.completed`, `customer.subscription.created/updated/deleted`), checked with `STRIPE_WEBHOOK_SECRET`, never from the browser redirect. Each event is processed once (`stripe_events` table).
+- **Payment trouble:** `past_due` keeps the paid plan while Stripe retries the card; `canceled`/`unpaid` drops the account back to Free. Nothing is deleted when downgrading; over-limit memories stay readable, new ones are blocked until they upgrade or tidy up.
+- **Renewal date** is read from the subscription item (`current_period_end`), where Stripe's current API version keeps it.
+- **Needs live check** in Stripe test mode: run `npm run stripe:setup` with a test key, add the webhook endpoint `https://<your app>/webhooks/stripe`, and buy each plan with card 4242 4242 4242 4242.
