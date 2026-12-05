@@ -231,18 +231,17 @@ async function route() {
 // ---------------------------------------------------------------------------
 
 async function renderHome() {
-  const [{ projects }, { tools }, alerts] = await Promise.all([
+  const [{ projects }, { tools }, alerts, onboarding] = await Promise.all([
     api('/projects'),
     api('/check-rate'),
     api('/alerts').catch(() => ({ alerts: [] })),
+    api('/onboarding').catch(() => null),
   ]);
   const name = me.profile?.display_name || '';
   show($app, 
     h('div.spread', h('div.stack', h('h1', name ? `Hi ${name}` : 'Your memory'), h('p.lead', `${me.usage.memories} lessons across ${me.usage.projects} project${me.usage.projects === 1 ? '' : 's'}, shared by ${me.usage.tools} connected tool${me.usage.tools === 1 ? '' : 's'}.`)),
       h('div.row', h('a.btn.primary', { href: '#/memories?new=1' }, 'Add a lesson'), h('button.btn', { onclick: newProject }, 'New project'))),
-    me.usage.tools === 0
-      ? h('div.card.brand', h('h3', 'Start here: connect your first AI tool'), h('p', 'It takes about 5 minutes. Create a key, paste it into Replit (or Claude, ChatGPT, Lovable), then paste one instruction.'), h('div', h('a.btn.primary', { href: '#/setup' }, 'Open setup')))
-      : null,
+    renderOnboarding(onboarding),
     renderAlerts(alerts.alerts),
     h('section.stack', h('h2', 'Projects'),
       projects.length
@@ -253,6 +252,22 @@ async function renderHome() {
         : h('div.empty', 'No projects yet. They appear when an AI tool saves its first lesson, or you can add one.')),
     renderCheckRate(tools),
   );
+}
+
+function renderOnboarding(o) {
+  if (!o || o.done || localStorage.getItem('dfx-onboarding-hidden') === '1') return null;
+  const required = o.steps.filter((s) => !s.optional);
+  const doneCount = required.filter((s) => s.done).length;
+  const next = o.steps.find((s) => !s.done);
+  const card = h('section.card.brand.stack',
+    h('div.spread', h('h3', `Get set up: ${doneCount} of ${required.length} done`),
+      h('button.btn.small', { onclick: () => { localStorage.setItem('dfx-onboarding-hidden', '1'); card.remove(); } }, 'Hide')),
+    h('p.small', 'About five minutes. When the first four are done, this list goes away.'),
+    h('ol.checklist', o.steps.map((s) => h('li', { class: s.done ? 'done' : s === next ? 'next' : '' },
+      h('span.tick', { 'aria-hidden': 'true' }, s.done ? '✓' : ''),
+      s.done ? h('span', s.title) : h('a', { href: s.href }, s.title)))),
+    next ? h('div', h('a.btn.primary', { href: next.href }, next.key === 'key' ? 'Start setup' : 'Continue')) : null);
+  return card;
 }
 
 function renderAlerts(alerts) {
@@ -534,6 +549,35 @@ async function renderRules() {
 // Setup (keys + copy-ready instructions)
 // ---------------------------------------------------------------------------
 
+/** Replit's install link: base64 JSON with the server address and header (docs.replit.com, MCP). */
+function replitInstallUrl(mcpUrl, key) {
+  const payload = { displayName: 'DejaFixed', baseUrl: mcpUrl, headers: [{ key: 'Authorization', value: `Bearer ${key}` }] };
+  return 'https://replit.com/integrations?mcp=' + encodeURIComponent(btoa(JSON.stringify(payload)));
+}
+
+/** Shows "waiting" until the tool's first call arrives, then "connected". */
+function connectionStatus(keyId, toolName) {
+  const el = h('p.small.status', `Waiting for the first call from ${toolName}...`);
+  let tries = 0;
+  const poll = async () => {
+    if (!el.isConnected && tries > 0) return; // left the page
+    tries++;
+    try {
+      const { keys } = await api('/keys');
+      const k = keys.find((x) => x.id === keyId);
+      if (k?.last_used_at) {
+        el.replaceChildren(h('b', '✓ Connected. '), `${toolName} reached DejaFixed. Now do step 3.`);
+        el.classList.add('ok');
+        return;
+      }
+    } catch { /* keep waiting */ }
+    if (tries < 90) setTimeout(poll, 4000);
+    else el.textContent = `No call from ${toolName} yet. Check step 2, then reload this page.`;
+  };
+  setTimeout(poll, 4000);
+  return el;
+}
+
 async function renderSetup() {
   const [setup, { keys }] = await Promise.all([api('/setup'), api('/keys')]);
   let current = 'replit';
@@ -549,7 +593,10 @@ async function renderSetup() {
     show(panel, 
       h('div.card', h('h3', `1. Create a key for ${t.name}`),
         fresh
-          ? h('div.stack', h('p.small', h('b', 'Copy this now. '), 'For your safety it will not be shown again.'), copyBox(t.usesUrlKey ? 'Connector address (contains your key)' : 'Your key', keyText))
+          ? h('div.stack', h('p.small', h('b', 'Copy this now. '), 'For your safety it will not be shown again.'), copyBox(t.usesUrlKey ? 'Connector address (contains your key)' : 'Your key', keyText),
+              t.id === 'replit' ? h('div.stack', { style: 'gap:6px' }, h('a.btn.primary', { href: replitInstallUrl(setup.mcp_url, fresh.key), target: '_blank', rel: 'noopener' }, 'Add to Replit in one tap'),
+                h('p.tiny.muted', 'Opens Replit with DejaFixed and your key filled in. Or follow step 2 by hand.')) : null,
+              connectionStatus(fresh.id, t.name))
           : h('div', h('button.btn.primary', { onclick: async () => {
               try { newKeys[t.id] = await api('/keys', { method: 'POST', body: { label: t.name.replace(/ \(.*\)/, '') } }); draw(); } catch (err) { showError(err); }
             } }, `Create ${t.name} key`))),

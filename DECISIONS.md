@@ -188,3 +188,10 @@ Reviewed every entry point (MCP, dashboard API, webhooks, OAuth callback, cron, 
 - **Claude, ChatGPT, Lovable and Grok use the key-in-address form,** because their header support is missing, in beta, or undocumented. Header form stays for Replit, Grok Build and Claude Code. The guide tells people to treat the address like a password and how to revoke it.
 - **Claude Code uses `--scope user`** so one setup covers every project.
 - **Not verified:** the ChatGPT custom-instructions menu name (its help page would not load) and where Grok keeps custom instructions; both are worded loosely and flagged in the guide.
+
+## A4. Onboarding polish
+
+- **First-run checklist on the Overview** replaces the old "Start here" card. Four steps tick themselves off from real activity: key created, the tool reached DejaFixed, the tool actually checked memory (proof the standing instruction works), first lesson saved. A fifth, optional step suggests importing history. It disappears when the four are done, and can be hidden. Chosen because the brief's key question is whether agents really check memory; the checklist only says "done" once one has.
+- **"Add to Replit in one tap"** on the Setup page after creating a Replit key: Replit's documented install link (`replit.com/integrations?mcp=` + base64 JSON with the address and the Authorization header). Built in the browser, so the key never passes through anything new. **Needs live check:** Replit's docs describe the format but do not show a full example with headers.
+- **Live "Connected" status** on the Setup page: after a key is created, the page checks every 4 seconds (for up to 6 minutes) and switches from "Waiting for the first call" to "Connected" when the tool first reaches DejaFixed.
+- **Fixed a style clash** that made the brand-coloured cards use the logo's font and centering.

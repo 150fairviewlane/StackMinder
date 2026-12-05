@@ -59,7 +59,7 @@ Dave asked for a second long unattended run. Order, one piece at a time, each te
 | A1 | Security review and fixes | Done (9 new tests; 91 passing in total) |
 | A2 | End-to-end tests | Done (journey test in `npm test`; 21 browser checks via `npm run test:browser`, all passing) |
 | A3 | Connection guides: Cursor, Claude, ChatGPT | Done (`docs/CONNECTING.md` + Setup page; Cursor is now Grok Build; Grok added) |
-| A4 | Onboarding polish | Not started |
+| A4 | Onboarding polish | Done (first-run checklist, one-tap Add to Replit (needs live check), live Connected status) |
 | B1 | Semantic search with pgvector | Not started |
 | B2 | Team workspaces | Not started |
 | B3 | Pro features and pricing extras | Not started |

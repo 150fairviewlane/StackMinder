@@ -167,3 +167,30 @@ describe('check rate', () => {
     expect(again.body.tools.find((t: { tool: string }) => t.tool === 'replit')).toMatchObject({ fixStep: 2, instructionLevel: 'strong' });
   });
 });
+
+describe('first-run checklist', () => {
+  it('ticks off each setup step as it happens', async () => {
+    const { createUser, testDb } = await import('./helpers/db.js');
+    const { createApp } = await import('../src/app.js');
+    const db = testDb();
+    const u = await createUser(`onboard-${Date.now()}@example.com`);
+    const app = createApp({ db, verifyToken: async () => ({ id: u, email: null }) });
+    const auth = { Authorization: 'Bearer t' };
+    const state = async () => (await request(app).get('/api/onboarding').set(auth)).body;
+    let o = await state();
+    expect(o.done).toBe(false);
+    expect(o.steps.every((s: { done: boolean }) => !s.done)).toBe(true);
+
+    const key = (await request(app).post('/api/keys').set(auth).send({ label: 'Replit' })).body;
+    o = await state();
+    expect(o.steps.find((s: { key: string }) => s.key === 'key').done).toBe(true);
+    expect(o.steps.find((s: { key: string }) => s.key === 'connected').done).toBe(false);
+
+    await db.query('update api_keys set last_used_at = now() where id = $1', [key.id]);
+    await db.query(`insert into check_events (user_id, tool, mcp_tool, moment) values ($1, 'replit', 'get_project_context', 'task_start')`, [u]);
+    await request(app).post('/api/lessons').set(auth).send({ title: 'First lesson', fix: 'It worked' });
+    o = await state();
+    expect(o.done).toBe(true); // the optional import step does not block "done"
+    expect(o.steps.find((s: { key: string }) => s.key === 'import').done).toBe(false);
+  });
+});

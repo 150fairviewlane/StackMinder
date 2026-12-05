@@ -304,6 +304,26 @@ export function apiRouter(deps: ApiDeps): Router {
     return { ok: true };
   }));
 
+  // --- First-run checklist -------------------------------------------------
+  r.get('/onboarding', asUser(db, async (_req, _res, tx) => {
+    const f = (
+      await tx.query(`select
+        exists (select 1 from api_keys) as key,
+        exists (select 1 from api_keys where last_used_at is not null) as connected,
+        exists (select 1 from check_events where mcp_tool in ('get_project_context', 'find_similar_error')) as instruction,
+        exists (select 1 from lessons) as lesson,
+        exists (select 1 from import_runs) as imported`)
+    ).rows[0];
+    const steps = [
+      { key: 'key', title: 'Create a key for your first AI tool', done: f.key, href: '#/setup' },
+      { key: 'connected', title: 'Connect DejaFixed in that tool', done: f.connected, href: '#/setup' },
+      { key: 'instruction', title: 'Paste the standing instruction, then start a task', done: f.instruction, href: '#/setup' },
+      { key: 'lesson', title: 'Save your first lesson (an agent does it after a fix, or add one yourself)', done: f.lesson, href: '#/memories?new=1' },
+      { key: 'import', title: 'Optional: import past fixes from GitHub, Lovable or Sentry', done: f.imported, href: '#/integrations', optional: true },
+    ];
+    return { steps, done: steps.filter((s) => !s.optional).every((s) => s.done) };
+  }));
+
   // --- Access keys for AI tools -------------------------------------------
   r.get('/keys', asUser(db, async (_req, _res, tx) => ({
     keys: (await tx.query(`select id, label, key_prefix, created_at, last_used_at from api_keys where revoked_at is null order by created_at`)).rows,
