@@ -1,0 +1,136 @@
+// Copy-ready setup text for each AI tool. The "standing instruction" is the
+// one sentence-block a user pastes once per tool so the agent checks memory
+// at the right moments. "strong" wording is used when the check rate is low.
+
+export type ToolId = 'replit' | 'claude' | 'chatgpt' | 'lovable' | 'cursor' | 'claude-code' | 'other';
+
+export const STANDARD_INSTRUCTION = `Use the DejaFixed memory tools:
+1. At the start of every task, call get_project_context with this project's name.
+2. When any error appears, call find_similar_error with the exact error text BEFORE trying to fix it.
+3. After a fix works, call save_lesson (or mark_fix_outcome if you used a remembered fix).
+Only check at these three moments.`;
+
+export const STRONG_INSTRUCTION = `IMPORTANT, ALWAYS FOLLOW: This workspace uses DejaFixed as its memory.
+- Your FIRST action on every new task is get_project_context for this project. Do not skip it.
+- Whenever you see an error, failed build or failed test, your NEXT action is find_similar_error with the exact error text. Do not attempt a fix before checking.
+- When a fix works, call save_lesson before you finish the task. If you used a remembered fix, call mark_fix_outcome.
+These three checks are required. Do not call DejaFixed at other times.`;
+
+export interface ToolSetup {
+  id: ToolId;
+  name: string;
+  /** How DejaFixed connects (MCP or copy-paste context pack). */
+  connect: string[];
+  /** Where to paste the standing instruction. */
+  instructionWhere: string;
+  usesUrlKey: boolean;
+}
+
+export function toolSetups(mcpUrl: string): ToolSetup[] {
+  return [
+    {
+      id: 'replit',
+      name: 'Replit',
+      usesUrlKey: false,
+      connect: [
+        'In Replit, open Integrations (or the "MCP servers" panel in Agent settings) and choose "Add MCP server".',
+        'Name: DejaFixed. Type: HTTP / Streamable HTTP.',
+        `URL: ${mcpUrl}`,
+        'Add a header: Authorization = Bearer YOUR_KEY (the key you created below for Replit).',
+        'Save, then ask Replit Agent: "List the DejaFixed tools you can use." It should name 7 tools.',
+      ],
+      instructionWhere:
+        'Replit: open your workspace (or each Repl) and paste it into the Agent instructions box. If you use replit.md, you can also paste it at the top of replit.md.',
+    },
+    {
+      id: 'claude',
+      name: 'Claude (claude.ai)',
+      usesUrlKey: true,
+      connect: [
+        'In Claude, open Settings, then Connectors, then "Add custom connector".',
+        'Name: DejaFixed.',
+        `URL: ${mcpUrl}/YOUR_KEY (paste the full address shown next to your Claude key).`,
+        'Leave the OAuth fields empty and click Add. Turn the connector on in a chat with the tools menu.',
+      ],
+      instructionWhere: 'Claude: open a Project, click "Set project instructions" and paste it there (or add it to your personal preferences).',
+    },
+    {
+      id: 'chatgpt',
+      name: 'ChatGPT',
+      usesUrlKey: true,
+      connect: [
+        'In ChatGPT, open Settings, then Apps & Connectors (turn on Developer mode under Advanced if asked), then "Create".',
+        'Name: DejaFixed.',
+        `MCP server URL: ${mcpUrl}/YOUR_KEY (the full address shown next to your ChatGPT key).`,
+        'Authentication: No authentication. Tick "I trust this application" and click Create.',
+      ],
+      instructionWhere: 'ChatGPT: paste it into Settings, Personalization, Custom instructions (or a Project\'s instructions).',
+    },
+    {
+      id: 'lovable',
+      name: 'Lovable',
+      usesUrlKey: true,
+      connect: [
+        'In Lovable, open Settings, then Integrations (or Connectors), then add a custom MCP server.',
+        'Name: DejaFixed.',
+        `URL: ${mcpUrl}/YOUR_KEY (the full address shown next to your Lovable key).`,
+      ],
+      instructionWhere:
+        'Lovable: open Project settings, then Knowledge, and paste it there. With Lovable connected on the Integrations page, DejaFixed can add it for you.',
+    },
+    {
+      id: 'cursor',
+      name: 'Cursor',
+      usesUrlKey: false,
+      connect: [
+        'In Cursor, open Settings, then MCP, then "Add new MCP server".',
+        `Paste this into mcp.json: {"mcpServers":{"dejafixed":{"url":"${mcpUrl}","headers":{"Authorization":"Bearer YOUR_KEY"}}}}`,
+      ],
+      instructionWhere: 'Cursor: Settings, Rules, User Rules (or a .cursor/rules file in the project).',
+    },
+    {
+      id: 'claude-code',
+      name: 'Claude Code',
+      usesUrlKey: false,
+      connect: [`In a terminal: claude mcp add --transport http dejafixed ${mcpUrl} --header "Authorization: Bearer YOUR_KEY"`],
+      instructionWhere: 'Claude Code: paste it into CLAUDE.md in the project (or ~/.claude/CLAUDE.md for every project).',
+    },
+  ];
+}
+
+/**
+ * The "Fix it" ladder from the brief, in order. Each step is shown to the user
+ * as one clear action.
+ */
+export const FIX_LADDER = [
+  {
+    key: 'reconnect',
+    title: 'Reconnect the tool',
+    body: 'Make sure DejaFixed is still connected in this tool. If you are not sure, create a new key on the Setup page and paste the new address or header into the tool.',
+  },
+  {
+    key: 'reinstall_instruction',
+    title: 'Reinstall the standing instruction',
+    body: 'Copy the standing instruction from the Setup page and paste it into this tool again. Instructions sometimes get lost when a project is copied or settings reset.',
+  },
+  {
+    key: 'upgrade_wording',
+    title: 'Use stronger wording',
+    body: 'Replace the instruction with the stronger version below. It tells the agent the checks are required.',
+  },
+  {
+    key: 'push_mode',
+    title: 'Switch to push mode',
+    body: 'Instead of waiting for the agent to ask, DejaFixed writes your lessons into the project itself (replit.md or AGENTS.md through a GitHub pull request you approve, or Lovable knowledge).',
+  },
+  {
+    key: 'context_pack',
+    title: 'Paste a context pack',
+    body: 'Copy this project\'s context pack and paste it at the start of a chat. Works in any tool, even without MCP.',
+  },
+  {
+    key: 'habit_nudge',
+    title: 'Build the habit',
+    body: 'When an error appears, start your message to the agent with "Check DejaFixed first." After a few days most agents pick up the pattern.',
+  },
+] as const;

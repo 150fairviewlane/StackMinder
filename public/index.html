@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#4338CA">
+<title>DejaFixed</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Ccircle cx='14' cy='14' r='12' fill='none' stroke='%234338CA' stroke-width='2.5'/%3E%3Cpath d='M14 7v7l5 3' fill='none' stroke='%234338CA' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#/">
+    <svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12" fill="none" stroke="#4338CA" stroke-width="2.5"></circle><path d="M14 7v7l5 3" fill="none" stroke="#4338CA" stroke-width="2.5" stroke-linecap="round"></path></svg>
+    <span>DejaFixed</span>
+  </a>
+  <nav class="nav" id="nav" hidden>
+    <a href="#/" data-route="home">Overview</a>
+    <a href="#/memories" data-route="memories">Memories</a>
+    <a href="#/rules" data-route="rules">Rules</a>
+    <a href="#/setup" data-route="setup">Setup</a>
+    <a href="#/integrations" data-route="integrations">Integrations</a>
+    <a href="#/account" data-route="account">Account</a>
+  </nav>
+</header>
+<main id="app" class="main" aria-live="polite"></main>
+<div id="toast" class="toast" role="status" hidden></div>
+<script src="/vendor/supabase.js"></script>
+<script src="/app.js" type="module"></script>
+</body>
+</html>

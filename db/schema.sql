@@ -208,6 +208,16 @@ create table if not exists public.push_requests (
   created_at timestamptz not null default now()
 );
 
+-- Per-tool "Fix it" progress for the check-rate panel.
+create table if not exists public.tool_health (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  tool text not null,
+  fix_step int not null default 0,
+  instruction_level text not null default 'standard' check (instruction_level in ('standard', 'strong')),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, tool)
+);
+
 -- Billing state, written only by the Stripe webhook.
 create table if not exists public.subscriptions (
   user_id uuid primary key references auth.users (id) on delete cascade,
@@ -348,6 +358,7 @@ alter table public.push_requests enable row level security;
 alter table public.subscriptions enable row level security;
 alter table public.stripe_events enable row level security;
 alter table public.schema_version enable row level security;
+alter table public.tool_health enable row level security;
 
 -- Is this project owned by the signed-in user (or not set)?
 create or replace function public.owns_project(p uuid) returns boolean
@@ -398,6 +409,10 @@ drop policy if exists own_profile_update on public.profiles;
 create policy own_profile_update on public.profiles for update to authenticated
   using (id = auth.uid()) with check (id = auth.uid());
 
+drop policy if exists own_rows on public.tool_health;
+create policy own_rows on public.tool_health for all to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+
 drop policy if exists own_keys_select on public.api_keys;
 create policy own_keys_select on public.api_keys for select to authenticated using (user_id = auth.uid());
 drop policy if exists own_keys_insert on public.api_keys;
@@ -411,7 +426,7 @@ create policy own_keys_update on public.api_keys for update to authenticated
 -- schema_version have no policies, so signed-in users cannot touch them.
 revoke all on all tables in schema public from anon;
 revoke all on all tables in schema public from authenticated;
-grant select, insert, update, delete on public.projects, public.lessons, public.rules, public.alerts to authenticated;
+grant select, insert, update, delete on public.projects, public.lessons, public.rules, public.alerts, public.tool_health to authenticated;
 grant select, insert, delete on public.check_events, public.fix_outcomes to authenticated;
 grant select on public.import_runs, public.digests, public.push_requests, public.subscriptions to authenticated;
 grant select on public.profiles to authenticated;

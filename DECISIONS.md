@@ -60,3 +60,18 @@ Newest pieces are at the bottom of each section.
 - **Rule-based extractor (no key needed):** commit messages become the title (with "fix:" prefixes removed), "Fix:" / "Solution:" lines and a short diff summary become the fix; notes with "Problem:" / "Fix:" labels become one lesson; note sections made of bullets become one lesson per bullet; tags are guessed from keywords (supabase, auth, stripe, vite...).
 - **Feature commits, refactors and version bumps are dropped by the AI** (`is_lesson: false`). The rules extractor cannot judge this, so it relies on the importer's "looks like a fix" filter.
 - **Known gap:** when an imported item merges into an existing near-duplicate lesson, its reference is not recorded, so that one item is re-read on the next import (merged again, no duplicate). Cheap with rules, a fraction of a cent with AI. Fine for v1.
+
+## 5. Dashboard (iPad-friendly)
+
+- **Plain HTML, CSS and JavaScript, no build step and no framework.** Fewer moving parts on Replit, loads fast on an iPad, and nothing to compile. The look follows the demo landing page (Inter + Space Grotesk, indigo `#4338CA`, slate text, rounded cards).
+- **iPad first:** every button and field is at least 44px tall, layouts wrap to one column on narrow screens, the nav scrolls sideways, and "copy" falls back to the old copy method when Safari blocks the clipboard API.
+- **Sign-in is Supabase email sign-in (magic link + 6-digit code).** No passwords to forget. The code option matters on iPad, where the email link can open in a different browser than the one you started in.
+- **The Supabase browser library is served by the app itself** (`/vendor/supabase.js` from the installed npm package) rather than from a CDN, so the dashboard does not depend on a third-party script host.
+- **The server checks each dashboard token with Supabase** (`/auth/v1/user`) and caches the answer for 60 seconds. This works with both old and new Supabase signing keys, with no JWT secret to copy.
+- **Lesson text is always inserted as text, never as HTML,** because lessons can come from imported commits and chat logs (prevents script injection).
+- **Demo mode (`DEMO_MODE=true`) lets anyone open the dashboard as the demo user** without signing in, so the dashboard can be seen with sample data before Supabase Auth is set up. Off by default; turn it off before inviting anyone.
+- **Check rate definition.** DejaFixed only sees calls to itself, not the agent's tasks, so calls are grouped into work sessions (a 2-hour gap starts a new one). A session is "checked" if the agent read memory in it (`get_project_context` or `find_similar_error`). Rate = checked sessions / all sessions over 30 days. Healthy is 80%+, "needs a nudge" 50 to 79%, "rarely checks" under 50%, "Off" after 14 days of silence. This is a reasonable proxy for v1; Dave's week of real use will show whether it matches reality.
+- **"Fix it" walks the brief's ladder one step at a time** (reconnect, reinstall instruction, stronger wording, push mode, context pack, habit nudge) and remembers the step per tool. From step 3 on, the setup page hands out the stronger instruction.
+- **Imports run in the background;** the dashboard says "Import started" and shows the result in the project page.
+- **Deleting a project keeps its lessons** under "All projects" (lessons are worth more than the project grouping).
+- **Tool setup steps for Replit, Claude, ChatGPT, Lovable, Cursor and Claude Code are written from each product's current settings layout as best known. Menu names change often: needs a live check.**

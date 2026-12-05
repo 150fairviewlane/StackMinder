@@ -10,7 +10,10 @@ if (!(await schemaInstalled(db))) {
   await applySchema(db);
 }
 
-const app = createApp({ db });
+const demoMode = process.env.DEMO_MODE === 'true';
+if (demoMode) console.warn('DEMO_MODE is on: anyone can open the dashboard as the demo user. Turn it off before real use.');
+
+const app = createApp({ db, demoMode });
 app.listen(config.port, '0.0.0.0', () => {
-  console.log(`DejaFixed is running on port ${config.port}. MCP endpoint: ${config.appUrl}/mcp`);
+  console.log(`DejaFixed is running on port ${config.port}. Dashboard: ${config.appUrl}  MCP: ${config.appUrl}/mcp`);
 });

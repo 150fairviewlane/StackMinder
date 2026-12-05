@@ -1,0 +1,325 @@
+// JSON API behind the dashboard. Every route runs as the signed-in user, so
+// row-level security applies to everything here.
+
+import express, { type NextFunction, type Request, type Response, type Router } from 'express';
+import { z } from 'zod';
+import { createApiKey } from '../auth/apiKeys.js';
+import { config } from '../config.js';
+import { withUser, type Db, type Tx } from '../db.js';
+import * as mem from '../core/memory.js';
+import { advanceFixStep, checkRates } from '../core/checkRate.js';
+import { fetchGithubHistory } from '../importers/github.js';
+import { runImport } from '../importers/runner.js';
+import { parseRepo } from '../integrations/github.js';
+import { connectedProviders, deleteSecret, getSecret, saveSecret, type Provider } from '../integrations/secrets.js';
+import { limitsFor, PlanLimitError } from '../plans.js';
+import { FIX_LADDER, STANDARD_INSTRUCTION, STRONG_INSTRUCTION, toolSetups } from '../setup/instructions.js';
+
+export interface ApiDeps {
+  db: Db;
+  fetchImpl?: typeof fetch;
+}
+
+type Handler = (req: Request, res: Response, tx: Tx, userId: string) => Promise<unknown>;
+
+/** Wrap a handler: run it as the signed-in user and send its result as JSON. */
+export function asUser(db: Db, fn: Handler) {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const userId = req.user!.id;
+      const out = await withUser(db, userId, (tx) => fn(req, res, tx, userId));
+      if (!res.headersSent) res.json(out ?? { ok: true });
+    } catch (err) {
+      next(err);
+    }
+  };
+}
+
+export class HttpError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export function apiErrorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction) {
+  if (err instanceof z.ZodError) {
+    res.status(400).json({ error: err.issues.map((i) => `${i.path.join('.') || 'input'}: ${i.message}`).join('; ') });
+  } else if (err instanceof PlanLimitError) {
+    res.status(402).json({ error: err.message, upgrade: true });
+  } else if (err instanceof HttpError) {
+    res.status(err.status).json({ error: err.message });
+  } else if ((err as { code?: string })?.code === '23505') {
+    res.status(409).json({ error: 'That already exists.' });
+  } else if ((err as { code?: string })?.code === '22P02') {
+    res.status(400).json({ error: 'Invalid id.' });
+  } else {
+    console.error('[api] error', err);
+    res.status(500).json({ error: 'Something went wrong. Please try again.' });
+  }
+}
+
+const uuid = z.string().uuid();
+
+export function apiRouter(deps: ApiDeps): Router {
+  const { db } = deps;
+  const r = express.Router();
+  const mcpUrl = `${config.appUrl}/mcp`;
+
+  // --- Account -------------------------------------------------------------
+  r.get(
+    '/me',
+    asUser(db, async (req, _res, tx, userId) => {
+      const profile = (await tx.query('select email, display_name, plan, digest_opt_in, timezone from profiles where id = $1', [userId])).rows[0];
+      const counts = (
+        await tx.query(`select
+            (select count(*) from projects where not archived)::int as projects,
+            (select count(*) from lessons where status <> 'archived')::int as memories,
+            (select count(*) from api_keys where revoked_at is null)::int as tools`)
+      ).rows[0];
+      return {
+        user: { id: userId, email: req.user!.email ?? profile?.email },
+        profile,
+        limits: limitsFor(profile?.plan),
+        usage: counts,
+        integrations: await connectedProviders(db, userId),
+      };
+    }),
+  );
+
+  r.patch(
+    '/me',
+    asUser(db, async (req, _res, tx, userId) => {
+      const b = z
+        .object({ display_name: z.string().max(80).optional(), digest_opt_in: z.boolean().optional(), timezone: z.string().max(60).optional() })
+        .parse(req.body);
+      const sets = Object.keys(b).map((k, i) => `${k} = $${i + 2}`);
+      if (sets.length) await tx.query(`update profiles set ${sets.join(', ')} where id = $1`, [userId, ...Object.values(b)]);
+      return { ok: true };
+    }),
+  );
+
+  // --- Projects ------------------------------------------------------------
+  r.get('/projects', asUser(db, async (_req, _res, tx) => {
+    const rows = (
+      await tx.query(`select p.id, p.name, p.description, p.github_repo, p.lovable_project_id, p.sentry_org, p.sentry_project, p.created_at,
+                             (select count(*) from lessons l where l.project_id = p.id and l.status <> 'archived')::int as lesson_count
+                        from projects p where not archived order by p.created_at`)
+    ).rows;
+    return { projects: rows };
+  }));
+
+  r.post('/projects', asUser(db, async (req, _res, tx, userId) => {
+    const b = z.object({ name: z.string().trim().min(1).max(120), description: z.string().max(500).optional(), github_repo: z.string().max(200).optional() }).parse(req.body);
+    const repo = b.github_repo ? parseRepo(b.github_repo) : null;
+    if (b.github_repo && !repo) throw new HttpError(400, 'GitHub repository should look like owner/name.');
+    return { project: await mem.createProject(tx, userId, { ...b, github_repo: repo }) };
+  }));
+
+  r.patch('/projects/:id', asUser(db, async (req, _res, tx) => {
+    const id = uuid.parse(req.params.id);
+    const b = z
+      .object({
+        name: z.string().trim().min(1).max(120).optional(),
+        description: z.string().max(500).nullable().optional(),
+        github_repo: z.string().max(200).nullable().optional(),
+        lovable_project_id: z.string().max(200).nullable().optional(),
+        sentry_org: z.string().max(200).nullable().optional(),
+        sentry_project: z.string().max(200).nullable().optional(),
+        archived: z.boolean().optional(),
+      })
+      .parse(req.body);
+    if (b.github_repo) {
+      const repo = parseRepo(b.github_repo);
+      if (!repo) throw new HttpError(400, 'GitHub repository should look like owner/name.');
+      b.github_repo = repo;
+    }
+    const keys = Object.keys(b);
+    if (!keys.length) return { ok: true };
+    const r2 = await tx.query(
+      `update projects set ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')} where id = $1 returning id`,
+      [id, ...Object.values(b)],
+    );
+    if (!r2.rowCount) throw new HttpError(404, 'Project not found.');
+    return { project: await mem.findProject(tx, id) };
+  }));
+
+  r.delete('/projects/:id', asUser(db, async (req, _res, tx) => {
+    const id = uuid.parse(req.params.id);
+    const r2 = await tx.query('delete from projects where id = $1', [id]);
+    if (!r2.rowCount) throw new HttpError(404, 'Project not found.');
+    return { ok: true };
+  }));
+
+  // --- Lessons -------------------------------------------------------------
+  r.get('/lessons', asUser(db, async (req, _res, tx) => {
+    const q = z
+      .object({
+        project: uuid.optional(),
+        q: z.string().max(300).optional(),
+        status: z.enum(['active', 'outdated', 'archived']).optional(),
+        limit: z.coerce.number().int().min(1).max(200).optional(),
+        offset: z.coerce.number().int().min(0).optional(),
+      })
+      .parse(req.query);
+    return { lessons: await mem.listLessons(tx, { projectId: q.project, q: q.q, status: q.status, limit: q.limit, offset: q.offset }) };
+  }));
+
+  r.post('/lessons', asUser(db, async (req, _res, tx, userId) => {
+    const b = z
+      .object({
+        project_id: uuid.nullable().optional(),
+        title: z.string().trim().min(1).max(300),
+        problem: z.string().max(4000).optional(),
+        error_message: z.string().max(8000).optional(),
+        fix: z.string().trim().min(1).max(6000),
+        tags: z.array(z.string().max(40)).max(12).optional(),
+      })
+      .parse(req.body);
+    const res = await mem.saveLesson(tx, userId, {
+      projectId: b.project_id,
+      title: b.title,
+      problem: b.problem,
+      errorMessage: b.error_message,
+      fix: b.fix,
+      tags: b.tags,
+      tool: 'dashboard',
+      source: 'manual',
+    });
+    return res;
+  }));
+
+  r.patch('/lessons/:id', asUser(db, async (req, _res, tx) => {
+    const id = uuid.parse(req.params.id);
+    const b = z
+      .object({
+        title: z.string().trim().min(1).max(300).optional(),
+        problem: z.string().max(4000).optional(),
+        fix: z.string().max(6000).optional(),
+        tags: z.array(z.string().max(40)).max(12).optional(),
+        status: z.enum(['active', 'outdated', 'archived']).optional(),
+        project_id: uuid.nullable().optional(),
+      })
+      .parse(req.body);
+    const l = await mem.updateLesson(tx, id, b);
+    if (!l) throw new HttpError(404, 'Lesson not found.');
+    return { lesson: l };
+  }));
+
+  r.delete('/lessons/:id', asUser(db, async (req, _res, tx) => {
+    if (!(await mem.deleteLesson(tx, uuid.parse(req.params.id)))) throw new HttpError(404, 'Lesson not found.');
+    return { ok: true };
+  }));
+
+  r.get('/search', asUser(db, async (req, _res, tx) => {
+    const q = z.object({ q: z.string().trim().min(1).max(2000), project: uuid.optional() }).parse(req.query);
+    return { results: await mem.findSimilar(tx, q.q, { projectId: q.project, limit: 10 }) };
+  }));
+
+  // --- Rules ---------------------------------------------------------------
+  r.get('/rules', asUser(db, async (req, _res, tx) => {
+    const project = uuid.optional().parse(req.query.project || undefined);
+    return { rules: await mem.listRules(tx, project) };
+  }));
+  r.post('/rules', asUser(db, async (req, _res, tx, userId) => {
+    const b = z.object({ rule: z.string().trim().min(1).max(1000), reason: z.string().max(1000).optional(), project_id: uuid.nullable().optional() }).parse(req.body);
+    return { rule: await mem.saveRule(tx, userId, { rule: b.rule, reason: b.reason, projectId: b.project_id, tool: 'dashboard' }) };
+  }));
+  r.delete('/rules/:id', asUser(db, async (req, _res, tx) => {
+    if (!(await mem.deleteRule(tx, uuid.parse(req.params.id)))) throw new HttpError(404, 'Rule not found.');
+    return { ok: true };
+  }));
+
+  // --- Access keys for AI tools -------------------------------------------
+  r.get('/keys', asUser(db, async (_req, _res, tx) => ({
+    keys: (await tx.query(`select id, label, key_prefix, created_at, last_used_at from api_keys where revoked_at is null order by created_at`)).rows,
+  })));
+  r.post('/keys', asUser(db, async (req, _res, tx, userId) => {
+    const b = z.object({ label: z.string().trim().min(1).max(60) }).parse(req.body);
+    const k = await createApiKey(tx, userId, b.label);
+    return { id: k.id, key: k.key, mcp_url: mcpUrl, mcp_url_with_key: `${mcpUrl}/${k.key}` };
+  }));
+  r.delete('/keys/:id', asUser(db, async (req, _res, tx) => {
+    const r2 = await tx.query(`update api_keys set revoked_at = now() where id = $1 and revoked_at is null`, [uuid.parse(req.params.id)]);
+    if (!r2.rowCount) throw new HttpError(404, 'Key not found.');
+    return { ok: true };
+  }));
+
+  // --- Setup page and check rate -------------------------------------------
+  r.get('/setup', asUser(db, async () => ({
+    mcp_url: mcpUrl,
+    tools: toolSetups(mcpUrl),
+    instructions: { standard: STANDARD_INSTRUCTION, strong: STRONG_INSTRUCTION },
+    fix_ladder: FIX_LADDER,
+  })));
+
+  r.get('/check-rate', asUser(db, async (_req, _res, tx) => ({ tools: await checkRates(tx), fix_ladder: FIX_LADDER })));
+
+  r.post('/check-rate/:tool/next-step', asUser(db, async (req, _res, tx, userId) => {
+    const tool = z.string().min(1).max(40).parse(req.params.tool);
+    const step = await advanceFixStep(tx, userId, tool, FIX_LADDER.length);
+    return { fix_step: step, step: FIX_LADDER[step] };
+  }));
+
+  // --- Integrations (GitHub / Lovable / Sentry tokens) ---------------------
+  r.get('/integrations', asUser(db, async (_req, _res, _tx, userId) => ({ connected: await connectedProviders(db, userId) })));
+
+  r.put('/integrations/:provider', async (req, res, next) => {
+    try {
+      const provider = z.enum(['github', 'lovable', 'sentry']).parse(req.params.provider) as Provider;
+      const b = z.object({ token: z.string().trim().min(8).max(500) }).parse(req.body);
+      await saveSecret(db, req.user!.id, provider, b.token);
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  r.delete('/integrations/:provider', async (req, res, next) => {
+    try {
+      const provider = z.enum(['github', 'lovable', 'sentry']).parse(req.params.provider) as Provider;
+      await deleteSecret(db, req.user!.id, provider);
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // --- Imports -------------------------------------------------------------
+  r.get('/imports', asUser(db, async (_req, _res, tx) => ({
+    runs: (
+      await tx.query(
+        `select r.id, r.source, r.status, r.items_seen, r.lessons_created, r.error, r.started_at, r.finished_at, p.name as project_name
+           from import_runs r left join projects p on p.id = r.project_id order by r.started_at desc limit 20`,
+      )
+    ).rows,
+  })));
+
+  r.post('/projects/:id/import/github', async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const project = await withUser(db, userId, (tx) => mem.findProject(tx, uuid.parse(req.params.id)));
+      if (!project) throw new HttpError(404, 'Project not found.');
+      if (!project.github_repo) throw new HttpError(400, 'Add the GitHub repository to this project first.');
+      const token = await getSecret(db, userId, 'github');
+      if (!token) throw new HttpError(400, 'Connect GitHub on the Integrations page first.');
+      const run = runImport({
+        db,
+        userId,
+        projectId: project.id,
+        source: 'github',
+        fetchItems: () => fetchGithubHistory({ repo: project.github_repo!, token, fetchImpl: deps.fetchImpl }),
+      });
+      // Imports can take a minute; answer now and let the dashboard poll /imports.
+      run.catch((err) => console.warn('[import] github import failed:', err.message));
+      if (req.query.wait === '1') res.json(await run);
+      else res.status(202).json({ started: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  return r;
+}
