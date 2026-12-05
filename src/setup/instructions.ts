@@ -33,14 +33,14 @@ export function toolSetups(mcpUrl: string): ToolSetup[] {
       name: 'Replit',
       usesUrlKey: false,
       connect: [
-        'In Replit, open Integrations (or the "MCP servers" panel in Agent settings) and choose "Add MCP server".',
-        'Name: DejaFixed. Type: HTTP / Streamable HTTP.',
-        `URL: ${mcpUrl}`,
-        'Add a header: Authorization = Bearer YOUR_KEY (the Replit key from step 1).',
-        'Save, then ask Replit Agent: "List the DejaFixed tools you can use." It should name 7 tools.',
+        'In Replit, open Integrations, go to the MCP Servers pane and click "+ Add MCP server".',
+        'Display name: DejaFixed.',
+        `Server URL: ${mcpUrl}`,
+        'Open "Advanced settings" and add a header. Name: Authorization. Value: Bearer YOUR_KEY (the Replit key from step 1, with the word Bearer and a space in front).',
+        'Click "Test & save". It works in all your Replit projects. Then ask Replit Agent: "List the DejaFixed tools you can use." It should name 7 tools.',
       ],
       instructionWhere:
-        'Replit: open your workspace (or each Repl) and paste it into the Agent instructions box. If you use replit.md, you can also paste it at the top of replit.md.',
+        'Replit (Pro plan): open Settings, then Customization, then the "Custom instructions" tab, paste it and save. It applies to every new project. On the Core plan, paste it at the top of each project\'s replit.md instead.',
     },
     {
       id: 'claude',

@@ -145,3 +145,10 @@ Newest pieces are at the bottom of each section.
 - **`npm run db:seed-demo`** seeds on demand. With `DEMO_MODE=true` the server also creates the demo account on first start, and the sign-in page shows an "Open the demo" button. DEMO_MODE must stay off for real users, because anyone can open the demo account.
 - **Demo keys are display-only** (random, never shown), so nobody can reach the demo account over MCP.
 - **Browser check done** with headless Chrome at iPad (820x1180) and phone (390x844) sizes on every page; no console errors. Screenshots are in `docs/screenshots/`. Fixes made from that check: a stray "null" on the Overview, long alert lists now show the top 4 with "Show N more", and small wording fixes.
+
+## Finishing: README, Replit config
+
+- **Replit steps follow Replit's current docs** (December 2026): custom MCP servers are added under Integrations > MCP Servers > "+ Add MCP server", with headers under Advanced settings, and are available in all projects. Workspace-wide Agent instructions live in Settings > Customization > Custom instructions, which needs the Pro plan; Core users paste the instruction into each project's replit.md. The Setup page in the app uses the same wording.
+- **Added a `.replit` file** (Node 22, `npm start`, Autoscale deployment, port 3000) so the import runs without setup. Autoscale is the default because it is cheapest. Because Autoscale sleeps, the README schedules alerts and the digest with Supabase pg_cron + pg_net calling `/internal/cron`. Reserved VM also works with the built-in timer.
+- **The app creates its tables on first start** if they are missing, so a non-technical user can skip the SQL editor. The SQL editor route is documented too.
+- **Delivery:** zip of the source with git history (no node_modules), plus a PDF of STATUS.md. Not pushed anywhere, as instructed.

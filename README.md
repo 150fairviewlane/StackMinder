@@ -1,0 +1,156 @@
+# DejaFixed
+
+One shared memory for all your AI builders. Replit Agent, Claude, ChatGPT, Lovable, Cursor and Claude Code all read and write the same memory through one MCP server. When an agent hits an error it has seen before, it gets the fix that already worked, instead of spending credits finding it again.
+
+This guide is written for someone who is not a programmer. Follow the steps in order. It takes about 45 minutes the first time. You will copy and paste a lot; you will not write any code.
+
+**What you need:** a GitHub account, a Supabase account (free plan is fine), a Replit account. Optional: Stripe (payments), Resend (weekly email), an Anthropic API key (smarter lesson extraction).
+
+**Words used below**
+- *Secret*: a password-like value the app needs. You add secrets in Replit. Never paste them into code or chat.
+- *MCP server*: the "plug" that lets AI tools use DejaFixed. Your published app is the MCP server.
+
+---
+
+## Step 1. Create the Supabase project (database and sign-in)
+
+1. Go to supabase.com, sign in, click **New project**.
+2. Name it `dejafixed`. Choose a strong **database password** and save it in your password manager. You need it in Step 2. Pick the region closest to you (for the East Coast: *East US*). Click **Create new project** and wait about two minutes.
+3. Click **Project Settings** (the gear), then **API** (sometimes called *Data API* / *API Keys*). Copy two values into a note:
+   - **Project URL** (looks like `https://abcd1234.supabase.co`) → this becomes `SUPABASE_URL`
+   - **anon public** key (a long text starting with `eyJ` or `sb_publishable_`) → this becomes `SUPABASE_ANON_KEY`
+4. Click the **Connect** button at the top of the page. Choose **Session pooler**. Copy the connection string. Replace `[YOUR-PASSWORD]` with the database password from step 2. This becomes `SUPABASE_DB_URL`.
+   *Use the Session pooler, not "Direct connection": Replit can only reach the pooler.*
+
+## Step 2. Create the tables
+
+Pick **one** of these two ways.
+
+**Way A (easiest): let the app do it.** The app creates its tables automatically the first time it starts with `SUPABASE_DB_URL` set (Step 4). Nothing to do now.
+
+**Way B: SQL editor.** In Supabase, click **SQL Editor**, then **New query**. Open the file `db/schema.sql` from this project, copy everything, paste it in, click **Run**. You should see "Success. No rows returned". Running it again later is safe.
+
+*Do not run `db/local/supabase-shim.sql` in Supabase. That file is only for testing on a computer without Supabase.*
+
+## Step 3. Put the code in Replit
+
+1. Make sure the code is in your GitHub repository `150fairviewlane/dejafixed` (Claude can push it for you).
+2. In Replit, click **Create App** (or **+**), choose **Import from GitHub**, and pick the `dejafixed` repository. Replit reads the `.replit` file and knows to run `npm start`.
+3. Wait for Replit to finish installing (it runs `npm install` by itself).
+
+## Step 4. Add the secrets
+
+In your Replit app, open **Secrets** (the padlock in the tools list). Add each line below as a new secret: the name on the left, your value on the right.
+
+| Secret name | Value |
+|---|---|
+| `SUPABASE_DB_URL` | the Session pooler string from Step 1.4 |
+| `SUPABASE_URL` | the Project URL from Step 1.3 |
+| `SUPABASE_ANON_KEY` | the anon public key from Step 1.3 |
+| `APP_URL` | your published address, for example `https://dejafixed.replit.app` (you will know it after Step 5; you can come back and fix it) |
+| `ENCRYPTION_KEY` | 40 random letters and numbers. Use a password generator. **Never change it later**, or saved GitHub/Lovable/Sentry connections stop working. |
+| `CRON_SECRET` | another 40 random letters and numbers |
+
+Optional, add any time later:
+
+| Secret name | What it turns on |
+|---|---|
+| `ANTHROPIC_API_KEY` | Smarter lesson extraction during imports (uses Claude Haiku, the smallest model, in batches of 20). Without it, simple built-in rules are used. |
+| `RESEND_API_KEY`, `DIGEST_FROM_EMAIL` | The Monday digest email (Resend account with your domain verified). |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_BUILDER_MONTHLY`, `STRIPE_PRICE_BUILDER_YEARLY`, `STRIPE_PRICE_FOUNDING_MONTHLY`, `FOUNDING_SPOTS` | Paid plans. See "Turn on payments" below. |
+| `DEMO_MODE` = `true` | Adds an "Open the demo" button with sample data on the sign-in page. Only for showing people. Turn it off for real users. |
+
+The full list with explanations is in `.env.example`.
+
+Click **Run** once. The console should say `DejaFixed is running on port 3000`. If it says it could not connect to the database, re-check `SUPABASE_DB_URL` (password, and that it is the Session pooler string).
+
+## Step 5. Publish
+
+1. Click **Publish** (or **Deploy**). Choose **Autoscale** (cheapest; it sleeps when nobody uses it). *Reserved VM* also works and keeps the daily alerts timer running by itself.
+2. Make sure the secrets are included in the deployment (Replit shows them on the publishing screen; add any that are missing).
+3. Click **Publish**. When it is live, copy the address (for example `https://dejafixed.replit.app`). Put it in the `APP_URL` secret if you have not yet, and publish again.
+
+## Step 6. Let people sign in
+
+1. In Supabase: **Authentication**, then **URL Configuration**.
+2. **Site URL**: your published address (same as `APP_URL`).
+3. **Redirect URLs**: add your published address, and also the Replit preview address if you want to sign in while editing.
+4. Optional, nicer on iPad: **Authentication**, **Emails**, **Magic Link** template: add the line `Your code: {{ .Token }}`. Then you can type the 6-digit code on the sign-in page instead of opening the link.
+5. Open your published address, type your email, and sign in with the emailed link or code.
+
+## Step 7. Connect DejaFixed to Replit (as an MCP server)
+
+1. In DejaFixed, open **Setup**, pick the **Replit** tab, and click **Create Replit key**. Copy the key right away (it is shown only once). It starts with `dfx_`.
+2. In Replit, open **Integrations**, go to the **MCP Servers** pane, click **+ Add MCP server**.
+3. **Display name:** `DejaFixed`
+4. **Server URL:** your published address followed by `/mcp`, for example `https://dejafixed.replit.app/mcp`
+5. Open **Advanced settings** and add one header:
+   - Name: `Authorization`
+   - Value: `Bearer dfx_...your key...` (the word Bearer, one space, then the key)
+6. Click **Test & save**. The connection is available in all your Replit projects.
+7. Check it: in any Replit project ask Agent *"List the DejaFixed tools you can use."* It should name 7 tools.
+
+### The standing instruction (paste this into Replit)
+
+Replit's tools only help if the agent is told when to use them. In Replit open **Settings**, then **Customization**, then the **Custom instructions** tab, paste the text below exactly, and save. (Custom instructions need the Replit Pro plan. On the Core plan, paste the same text at the top of each project's `replit.md` file instead.)
+
+```
+Use the DejaFixed memory tools:
+1. At the start of every task, call get_project_context with this project's name.
+2. When any error appears, call find_similar_error with the exact error text BEFORE trying to fix it.
+3. After a fix works, call save_lesson (or mark_fix_outcome if you used a remembered fix).
+Only check at these three moments.
+```
+
+Within a day or two the **Memory check rate** panel on the Overview page shows how often Replit actually checks. If it shows "Fix it", click it: it walks you through stronger wording and other steps.
+
+**Other tools** (Claude, ChatGPT, Lovable, Cursor, Claude Code): the **Setup** page has a tab for each with the exact steps. Create a separate key for each tool, so the check-rate panel can tell them apart.
+
+---
+
+## Optional extras
+
+### Import past fixes
+On a project's page, use **From GitHub** (commits, `replit.md`, `.agents/memory`), **From Lovable** or **From Sentry**. First add the connection on the **Integrations** page:
+- GitHub: a fine-grained personal access token with *Contents: read* (add *Contents: write* and *Pull requests: write* if you want push mode).
+- Lovable: click **Connect Lovable** and approve.
+- Sentry: an auth token with `event:read`, `project:read`, `org:read`, plus your organization and project slugs.
+
+### Push lessons into your project files
+On a project's page, **Push lessons into the project** opens a GitHub pull request that adds your lessons to `replit.md`, `AGENTS.md` or `CLAUDE.md`. Nothing changes until you merge it on GitHub. For Lovable it updates project knowledge.
+
+### Daily alerts and the Monday digest on Autoscale
+With Autoscale the app sleeps, so its hourly timer is not reliable. Let Supabase wake it instead:
+1. Supabase: **Database**, **Extensions**: turn on `pg_cron` and `pg_net`.
+2. **SQL Editor**, new query, paste this (replace the address and `YOUR_CRON_SECRET`), **Run**:
+```sql
+select cron.schedule('dejafixed-alerts', '0 11 * * *', $$
+  select net.http_post(url := 'https://dejafixed.replit.app/internal/cron?task=alerts',
+                       headers := jsonb_build_object('Authorization', 'Bearer YOUR_CRON_SECRET'));
+$$);
+select cron.schedule('dejafixed-digest', '0 13 * * 1', $$
+  select net.http_post(url := 'https://dejafixed.replit.app/internal/cron?task=digest',
+                       headers := jsonb_build_object('Authorization', 'Bearer YOUR_CRON_SECRET'));
+$$);
+```
+Times are UTC: alerts at 6 or 7 AM Eastern daily, digest Mondays at 8 or 9 AM Eastern. A digest is sent at most once per person per week, so a repeat call is harmless.
+
+### Turn on payments (Stripe)
+1. In Stripe, stay in **Test mode** first. Copy the secret key (`sk_test_...`) into the `STRIPE_SECRET_KEY` secret.
+2. In the Replit **Shell**, run `npm run stripe:setup`. It creates the product and three prices (Builder $10/mo, Builder $99/yr, Founding $5/mo) and prints three `STRIPE_PRICE_...` lines. Add them as secrets.
+3. Stripe **Developers**, **Webhooks**, **Add endpoint**: URL `https://<your address>/webhooks/stripe`, events `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`. Copy its signing secret (`whsec_...`) into `STRIPE_WEBHOOK_SECRET`.
+4. Optional: `FOUNDING_SPOTS` = `100` to stop selling Founding after 100 subscribers.
+5. Publish again, then on the **Account** page buy each plan with the test card `4242 4242 4242 4242`. When it all works, repeat with live keys.
+
+### Demo data
+`npm run db:seed-demo` (in the Replit Shell) creates or resets a demo account with three sample projects. With `DEMO_MODE=true` it is created automatically.
+
+---
+
+## For developers
+
+- Node.js 22 + TypeScript (run directly with `tsx`, no build step), Express 5, MCP TypeScript SDK v2 (Streamable HTTP, stateless), Postgres via `pg`, Supabase Auth on the dashboard, plain JavaScript dashboard in `public/`.
+- Row-level security is enforced on every request: the server switches to the `authenticated` role with the user's id for each transaction (`src/db.ts`).
+- `npm test` runs 82 tests against a real local Postgres (set `TEST_DATABASE_URL`, default `postgresql://postgres@localhost:5432/dejafixed_test`). `npm run typecheck` checks types.
+- Layout: `db/` schema, `src/mcp` MCP tools, `src/core` memory and search, `src/importers` GitHub/Lovable/Sentry, `src/extraction` lesson extraction, `src/alerts` alerts and digest, `src/packs` context pack and push mode, `src/billing` Stripe, `src/api` dashboard API, `src/demo` demo data.
+- Every judgment call is written down in `DECISIONS.md`. Progress and what still needs a live check is in `STATUS.md`.

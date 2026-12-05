@@ -1,23 +1,49 @@
-# DejaFixed build status
+# DejaFixed Phase 1: build status
 
-Resume point for the unattended Phase 1 build. Update after every finished piece.
+**Updated:** December 5, 2026 (overnight build finished).
+**Result:** all 12 Phase 1 pieces are built. 82 automated tests pass against a real Postgres database. Nothing has been pushed to GitHub or deployed yet.
 
-Workspace: `/home/user/dejafixed` (Claude's container). A copy without `node_modules` is synced to the project files folder `dejafixed/` after each piece. To resume in a fresh container: copy that folder, run `npm install`, start a local Postgres, run `npm test`.
+Where the code is: the attached `dejafixed.zip` (also in the project files folder `dejafixed/`). It includes the full git history (13 commits).
 
-| # | Piece | State | Tests |
-|---|-------|-------|-------|
-| 1 | Database schema + row-level security | Done | 10 passing (real local Postgres) |
-| 2 | MCP server, all tools, check logging | Done | 10 passing (real MCP client over HTTP, both protocol eras) |
-| 3 | GitHub importer | Done (needs live check against a real repo) | 5 passing (simulated GitHub API) |
-| 4 | Lesson extraction + rule-based fallback | Done (AI path needs live check with a real ANTHROPIC_API_KEY) | 9 passing (rules for real, AI with a simulated model, import runner on real Postgres) |
-| 5 | Dashboard (iPad-friendly) | Done (screens checked in a browser at piece 12; Supabase email sign-in needs live check) | 10 passing (API on real Postgres) |
-| 6 | Alerts engine + weekly digest | Done (email sending needs live check with Resend) | 10 passing |
-| 7 | Context pack | Done | 3 passing |
-| 8 | Push mode via GitHub PR | Done (needs live check on a real repo) | 5 passing (simulated GitHub) |
-| 9 | Lovable importer | Done (needs live check: OAuth approval and real output fields) | 6 passing (simulated Lovable MCP server) |
-| 10 | Sentry importer | Done (needs live check) | 3 passing (simulated Sentry API) |
-| 11 | Stripe Checkout | Done (needs live check in Stripe test mode) | 6 passing (signed webhooks for real, Stripe API simulated) |
-| 12 | Demo data | Done | 5 passing; dashboard checked in headless Chrome at iPad and phone sizes |
-| - | README, final STATUS, zip, PDF | Not started | |
+## What's done and how it was tested
 
-Next step: README.md, final STATUS.md, zip and PDF. Full suite: 82 tests passing.
+| # | Piece | State | Tested how |
+|---|-------|-------|-----------|
+| 1 | Database schema + row-level security | Done | 10 tests on real Postgres: each user sees only their own data, users cannot change their own plan, search works |
+| 2 | MCP server, 7 tools, check logging | Done | 10 tests with a real MCP client over HTTP (new and older protocol versions), key in header or in the address |
+| 3 | GitHub importer (commits, replit.md, .agents/memory) | Done | 5 tests with a simulated GitHub API; re-importing creates no duplicates |
+| 4 | Lesson extraction + rule-based fallback | Done | 9 tests: rules for real, AI path with a simulated model, falls back to rules if AI fails |
+| 5 | Dashboard (iPad-friendly) | Done | 10 API tests, plus every page opened in headless Chrome at iPad and phone sizes with no errors (screenshots in `docs/screenshots/`) |
+| 6 | Alerts engine + weekly digest | Done | 10 tests: all 5 alert kinds, no repeat alerts, digest content, one email per week |
+| 7 | Context pack | Done | 3 tests |
+| 8 | Push mode via GitHub pull request | Done | 5 tests with simulated GitHub; only DejaFixed's own block in the file is changed |
+| 9 | Lovable importer (+ push to Lovable knowledge) | Done | 6 tests with a simulated Lovable MCP server, including the OAuth sign-in flow |
+| 10 | Sentry importer | Done | 3 tests with a simulated Sentry API; production errors with a known fix raise an alert |
+| 11 | Stripe Checkout (Free, Builder $10/mo or $99/yr, Founding $5/mo) | Done | 6 tests: real webhook signature checks, simulated Stripe API, each event applied once |
+| 12 | Demo data | Done | 5 tests: every alert kind and a green/amber/red tool appear; other users untouched |
+| - | README, STATUS, DECISIONS | Done | README written for a non-technical reader |
+
+## Needs a live check (could not be tested for real from here)
+
+These were built from each service's official docs and tested with simulated responses.
+
+1. **Supabase for real:** run the schema in a real Supabase project and sign in with email. (Tested on plain Postgres with a stand-in for Supabase's auth parts.)
+2. **Replit:** import, publish, and connect as an MCP server with the Authorization header. Confirm Replit Agent lists 7 tools and follows the standing instruction.
+3. **GitHub importer and push mode:** run against a real repository with a fine-grained token.
+4. **AI lesson extraction:** one import with a real `ANTHROPIC_API_KEY`.
+5. **Lovable:** the "Connect Lovable" OAuth approval and the real shape of Lovable's chat history. Lovable's docs say hosted apps may need Lovable to approve their callback address. A manual token fallback exists.
+6. **Sentry:** one import with a real token.
+7. **Stripe:** test mode end to end (setup script, webhook endpoint, test card 4242...).
+8. **Weekly digest email** through Resend with a verified sending domain.
+9. **Scheduled jobs on Autoscale** using Supabase pg_cron (README, "Daily alerts").
+
+## What's left / suggested next
+
+- Push the code to `150fairviewlane/dejafixed` (waiting for you to create the repo).
+- Do the live checks above, in the order of the README.
+- Pre-launch checks from the brief are still open: dejafix.com registration date, USPTO trademark search, buy dejafixed.com.
+- Later improvements (not in Phase 1): Pro and Team plans in checkout; a one-click "Add to Replit" install link on the Setup page (Replit supports these); OAuth sign-in for MCP connectors instead of keys in the address; GitHub sign-in instead of pasted tokens; smarter "outdated" detection; embeddings search (pgvector) once full-text search is not enough.
+
+## How to resume or re-run the tests
+
+Copy the project, run `npm install`, start a local Postgres, then `npm test`. Tests create their own database `dejafixed_test`.
