@@ -117,6 +117,20 @@ try {
   await page.waitForTimeout(600);
   check(await visible('Not available in the demo'), 'demo cannot create keys');
 
+  // Team page (demo has a team with one teammate and a shared project)
+  await go('#/team');
+  check(await visible('Riverside Studio') && await visible('Sam (demo teammate)'), 'team page shows the team and its members');
+  await go('#/');
+  check(await visible('Team: Riverside Studio'), 'shared project is marked on the overview');
+
+  // Links with a query part open the right page (Add a lesson from the overview)
+  await go('#/memories?new=1');
+  check(await page.getByLabel('What fixed it').isVisible().catch(() => false), '"Add a lesson" link opens the lesson form');
+  await page.getByRole('button', { name: 'Close' }).click();
+
+  const navFits = await page.evaluate(() => { const n = document.getElementById('nav'); return n.scrollWidth <= n.clientWidth + 1; });
+  check(navFits, 'whole menu fits on an iPad');
+
   for (const [hash, text] of [['#/rules', 'Rules'], ['#/integrations', 'GitHub'], ['#/account', 'Builder']]) {
     await go(hash);
     check(await visible(text), `${hash} opens`);

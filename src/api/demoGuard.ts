@@ -12,6 +12,9 @@ const BLOCKED: [method: string, path: RegExp][] = [
   ['POST', /^\/billing\//],
   ['POST', /^\/projects\/[^/]+\/(import|push)/],
   ['PATCH', /^\/me$/],
+  ['POST', /^\/teams/],
+  ['PATCH', /^\/teams/],
+  ['DELETE', /^\/teams/],
 ];
 
 export function demoGuard(req: Request, res: Response, next: NextFunction) {

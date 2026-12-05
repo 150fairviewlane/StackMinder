@@ -5,7 +5,7 @@
 import type { Tx } from '../db.js';
 import { config } from '../config.js';
 import { embedQuery, semanticEnabled, toVectorLiteral } from '../search/semantic.js';
-import { limitsFor, PlanLimitError } from '../plans.js';
+import { effectivePlan, limitsFor, PlanLimitError } from '../plans.js';
 import { errorTitle, normalizeError } from './normalize.js';
 
 export type Moment = 'task_start' | 'error' | 'after_fix' | 'other';
@@ -19,6 +19,11 @@ export interface Project {
   sentry_org: string | null;
   sentry_project: string | null;
   created_at: string;
+  /** Set when the project is shared with a team. */
+  team_id?: string | null;
+  team_name?: string | null;
+  /** True when the signed-in person created the project. */
+  is_owner?: boolean;
 }
 
 export interface Lesson {
@@ -54,7 +59,7 @@ export interface Rule {
 }
 
 async function userPlan(tx: Tx, userId: string): Promise<string> {
-  return (await tx.query('select plan from profiles where id = $1', [userId])).rows[0]?.plan ?? 'free';
+  return effectivePlan(tx, userId);
 }
 
 // ---------------------------------------------------------------------------
@@ -63,8 +68,10 @@ async function userPlan(tx: Tx, userId: string): Promise<string> {
 
 export async function listProjects(tx: Tx): Promise<Project[]> {
   const r = await tx.query(
-    `select id, name, description, github_repo, lovable_project_id, sentry_org, sentry_project, created_at
-       from projects where not archived order by created_at`,
+    `select p.id, p.name, p.description, p.github_repo, p.lovable_project_id, p.sentry_org, p.sentry_project, p.created_at,
+            p.team_id, t.name as team_name, p.user_id = auth.uid() as is_owner
+       from projects p left join teams t on t.id = p.team_id
+      where not p.archived order by p.created_at`,
   );
   return r.rows;
 }
@@ -75,9 +82,11 @@ export async function findProject(tx: Tx, ref: string | null | undefined): Promi
   const trimmed = ref.trim();
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(trimmed);
   const r = await tx.query(
-    `select id, name, description, github_repo, lovable_project_id, sentry_org, sentry_project, created_at
-       from projects
-      where ${isUuid ? 'id = $1::uuid' : 'lower(name) = lower($1)'}
+    `select p.id, p.name, p.description, p.github_repo, p.lovable_project_id, p.sentry_org, p.sentry_project, p.created_at,
+            p.team_id, t.name as team_name, p.user_id = auth.uid() as is_owner
+       from projects p left join teams t on t.id = p.team_id
+      where ${isUuid ? 'p.id = $1::uuid' : 'lower(p.name) = lower($1)'}
+      order by (p.user_id = auth.uid()) desc, p.archived, p.created_at
       limit 1`,
     [trimmed],
   );
@@ -90,7 +99,8 @@ export async function createProject(
   input: { name: string; description?: string | null; github_repo?: string | null },
 ): Promise<Project> {
   const plan = await userPlan(tx, userId);
-  const count = (await tx.query('select count(*)::int as n from projects where not archived')).rows[0].n;
+  // Only projects this person owns count toward their plan (not team projects).
+  const count = (await tx.query('select count(*)::int as n from projects where not archived and user_id = $1', [userId])).rows[0].n;
   const limit = limitsFor(plan).projects;
   if (count >= limit) {
     throw new PlanLimitError(
@@ -185,7 +195,7 @@ export async function saveLesson(tx: Tx, userId: string, input: SaveLessonInput)
   }
 
   const plan = await userPlan(tx, userId);
-  const count = (await tx.query(`select count(*)::int as n from lessons where status <> 'archived'`)).rows[0].n;
+  const count = (await tx.query(`select count(*)::int as n from lessons where status <> 'archived' and user_id = $1`, [userId])).rows[0].n;
   const limit = limitsFor(plan).memories;
   if (count >= limit) {
     throw new PlanLimitError(`Memory is full (${limit} lessons on your plan). Archive old lessons or upgrade.`);

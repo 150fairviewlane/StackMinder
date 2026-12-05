@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import type { Db, Tx } from '../db.js';
-import { limitsFor, PlanLimitError } from '../plans.js';
+import { effectivePlan, limitsFor, PlanLimitError } from '../plans.js';
 
 export interface KeyOwner {
   userId: string;
@@ -22,7 +22,7 @@ export function toolSlug(label: string): string {
  * Returns the full key; it is never stored and cannot be shown again.
  */
 export async function createApiKey(tx: Tx, userId: string, label: string): Promise<{ id: string; key: string }> {
-  const plan = (await tx.query('select plan from profiles where id = $1', [userId])).rows[0]?.plan;
+  const plan = await effectivePlan(tx, userId);
   const active = (await tx.query('select count(*)::int as n from api_keys where revoked_at is null')).rows[0].n;
   const limit = limitsFor(plan).tools;
   if (active >= limit) {

@@ -12,6 +12,8 @@ import { createProject, markFixOutcome, saveLesson, saveRule, type Moment } from
 import { refreshAlerts } from '../alerts/engine.js';
 
 const DAY = 86_400_000;
+/** A second demo person, so the demo shows a team. */
+export const DEMO_TEAMMATE_ID = '00000000-0000-4000-8000-00000000d3e1';
 
 interface DemoLesson {
   project: string;
@@ -244,6 +246,28 @@ export async function seedDemo(db: Db, userId = DEMO_USER_ID, now = new Date()):
       await tx.query('update fix_outcomes set created_at = $2 where lesson_id = $1 and user_id = $3', [lessonId, at, userId]);
     }
   });
+  // A small team: the demo builder shares Client Portal with one teammate.
+  await withService(db, async (tx) => {
+    await tx.query('delete from auth.users where id = $1', [DEMO_TEAMMATE_ID]);
+    await tx.query(`insert into auth.users (id, email) values ($1, 'sam@demo.dejafixed.com')`, [DEMO_TEAMMATE_ID]);
+    await tx.query(`update profiles set display_name = 'Sam (demo teammate)' where id = $1`, [DEMO_TEAMMATE_ID]);
+    const team = (
+      await tx.query(
+        `insert into teams (name, owner_id, plan, seats, subscription_status) values ('Riverside Studio', $1, 'team', 3, 'active') returning id`,
+        [userId],
+      )
+    ).rows[0].id;
+    await tx.query(`insert into team_members (team_id, user_id, role) values ($1, $2, 'owner'), ($1, $3, 'member')`, [team, userId, DEMO_TEAMMATE_ID]);
+    const portal = (await tx.query(`update projects set team_id = $1 where user_id = $2 and name = 'Client Portal' returning id`, [team, userId])).rows[0].id;
+    await tx.query(
+      `insert into lessons (user_id, project_id, title, problem, fix, tags, tool, source, occurred_at, last_seen_at)
+       values ($1, $2, 'Invoice PDF shows the wrong currency', 'Invoices for Canadian clients showed US dollars.',
+               'Pass the client''s currency to Intl.NumberFormat instead of the default; store currency on the client record.',
+               '{pdf,invoices,i18n}', 'claude', 'mcp', $3, $3)`,
+      [DEMO_TEAMMATE_ID, portal, new Date(now.getTime() - 4 * DAY)],
+    );
+  });
+
   const alerts = await withUser(db, userId, (tx) => refreshAlerts(tx, userId, now));
   return { ...summary, alerts };
 }

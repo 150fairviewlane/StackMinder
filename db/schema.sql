@@ -238,6 +238,51 @@ create table if not exists public.stripe_events (
 );
 
 -- ---------------------------------------------------------------------------
+-- Teams (Phase 2). A team shares chosen projects: every member can read and
+-- add to the lessons and rules of the team's projects. Everything else
+-- (personal projects, keys, integrations, alerts) stays private.
+-- ---------------------------------------------------------------------------
+
+create table if not exists public.teams (
+  id uuid primary key default gen_random_uuid(),
+  name text not null check (length(name) between 1 and 80),
+  owner_id uuid not null references auth.users (id) on delete cascade,
+  -- Billing, written only by the Stripe webhook.
+  plan text not null default 'none' check (plan in ('none', 'team')),
+  seats int not null default 1 check (seats >= 1),
+  stripe_customer_id text,
+  stripe_subscription_id text unique,
+  subscription_status text,
+  current_period_end timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.team_members (
+  team_id uuid not null references public.teams (id) on delete cascade,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  role text not null default 'member' check (role in ('owner', 'admin', 'member')),
+  created_at timestamptz not null default now(),
+  primary key (team_id, user_id)
+);
+create index if not exists team_members_user on public.team_members (user_id);
+
+create table if not exists public.team_invites (
+  id uuid primary key default gen_random_uuid(),
+  team_id uuid not null references public.teams (id) on delete cascade,
+  email text not null check (position('@' in email) > 1),
+  role text not null default 'member' check (role in ('admin', 'member')),
+  token_hash text not null unique,
+  invited_by uuid not null references auth.users (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default now() + interval '14 days',
+  accepted_at timestamptz,
+  unique (team_id, email)
+);
+
+alter table public.projects add column if not exists team_id uuid references public.teams (id) on delete set null;
+create index if not exists projects_team on public.projects (team_id) where team_id is not null;
+
+-- ---------------------------------------------------------------------------
 -- Triggers
 -- ---------------------------------------------------------------------------
 
@@ -360,29 +405,110 @@ alter table public.stripe_events enable row level security;
 alter table public.schema_version enable row level security;
 alter table public.tool_health enable row level security;
 
--- Is this project owned by the signed-in user (or not set)?
-create or replace function public.owns_project(p uuid) returns boolean
+-- Team helpers. "security definer" so policies can use them without
+-- running into each other's row-level security.
+create or replace function public.is_team_member(t uuid) returns boolean
 language sql stable security definer set search_path = public, pg_temp as $$
-  select p is null or exists (select 1 from public.projects where id = p and user_id = auth.uid())
+  select t is not null and exists (select 1 from public.team_members where team_id = t and user_id = auth.uid())
 $$;
 
--- Is this lesson owned by the signed-in user?
+create or replace function public.team_role(t uuid) returns text
+language sql stable security definer set search_path = public, pg_temp as $$
+  select role from public.team_members where team_id = t and user_id = auth.uid()
+$$;
+
+-- Can the signed-in user use this project (their own, or shared with a team
+-- they belong to)? A missing project (null) means "no project": allowed.
+create or replace function public.can_access_project(p uuid) returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select p is null or exists (
+    select 1 from public.projects pr
+     where pr.id = p
+       and (pr.user_id = auth.uid() or (pr.team_id is not null and public.is_team_member(pr.team_id))))
+$$;
+
+-- Can the signed-in user manage this project (owner, or team owner/admin)?
+create or replace function public.can_admin_project(p uuid) returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select p is not null and exists (
+    select 1 from public.projects pr
+     where pr.id = p
+       and (pr.user_id = auth.uid() or (pr.team_id is not null and public.team_role(pr.team_id) in ('owner', 'admin'))))
+$$;
+
+-- Can the signed-in user see this lesson?
+create or replace function public.can_see_lesson(l uuid) returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select l is null or exists (
+    select 1 from public.lessons le
+     where le.id = l and (le.user_id = auth.uid() or (le.project_id is not null and public.can_access_project(le.project_id))))
+$$;
+
+-- Kept for older policies and scripts.
+create or replace function public.owns_project(p uuid) returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select public.can_access_project(p)
+$$;
 create or replace function public.owns_lesson(l uuid) returns boolean
 language sql stable security definer set search_path = public, pg_temp as $$
-  select l is null or exists (select 1 from public.lessons where id = l and user_id = auth.uid())
+  select public.can_see_lesson(l)
 $$;
+
+-- Nobody can hand their rows to someone else by changing user_id / owner_id.
+create or replace function public.keep_owner() returns trigger
+language plpgsql set search_path = public, pg_temp as $$
+begin
+  if tg_table_name = 'teams' then
+    if new.owner_id is distinct from old.owner_id and current_user = 'authenticated' then
+      raise exception 'owner cannot be changed here';
+    end if;
+  elsif new.user_id is distinct from old.user_id then
+    raise exception 'user_id cannot be changed';
+  end if;
+  return new;
+end $$;
 
 do $$
 declare
   t text;
 begin
-  -- Tables a user fully manages (read, add, change, delete their own rows).
-  foreach t in array array['projects', 'lessons', 'rules', 'alerts'] loop
+  -- Alerts: each person's own.
+  drop policy if exists own_rows on public.alerts;
+  create policy own_rows on public.alerts for all to authenticated
+    using (user_id = auth.uid()) with check (user_id = auth.uid() and public.can_access_project(project_id));
+
+  -- Projects: own, or shared with a team you are in.
+  drop policy if exists own_rows on public.projects;
+  drop policy if exists proj_select on public.projects;
+  drop policy if exists proj_insert on public.projects;
+  drop policy if exists proj_update on public.projects;
+  drop policy if exists proj_delete on public.projects;
+  create policy proj_select on public.projects for select to authenticated
+    using (user_id = auth.uid() or (team_id is not null and public.is_team_member(team_id)));
+  create policy proj_insert on public.projects for insert to authenticated
+    with check (user_id = auth.uid() and (team_id is null or public.is_team_member(team_id)));
+  create policy proj_update on public.projects for update to authenticated
+    using (public.can_admin_project(id))
+    with check (team_id is null or public.team_role(team_id) in ('owner', 'admin') or (user_id = auth.uid() and public.is_team_member(team_id)));
+  create policy proj_delete on public.projects for delete to authenticated using (user_id = auth.uid());
+
+  -- Lessons and rules: own, plus those in projects you can use. Team members
+  -- can improve shared lessons; only the author or a team admin can delete.
+  foreach t in array array['lessons', 'rules'] loop
     execute format('drop policy if exists own_rows on public.%I', t);
-    execute format($p$create policy own_rows on public.%I for all to authenticated
-                     using (user_id = auth.uid())
-                     with check (user_id = auth.uid()%s)$p$,
-                   t, case when t = 'projects' then '' else ' and public.owns_project(project_id)' end);
+    execute format('drop policy if exists shared_select on public.%I', t);
+    execute format('drop policy if exists shared_insert on public.%I', t);
+    execute format('drop policy if exists shared_update on public.%I', t);
+    execute format('drop policy if exists shared_delete on public.%I', t);
+    execute format($p$create policy shared_select on public.%I for select to authenticated
+                     using (user_id = auth.uid() or (project_id is not null and public.can_access_project(project_id)))$p$, t);
+    execute format($p$create policy shared_insert on public.%I for insert to authenticated
+                     with check (user_id = auth.uid() and public.can_access_project(project_id))$p$, t);
+    execute format($p$create policy shared_update on public.%I for update to authenticated
+                     using (user_id = auth.uid() or (project_id is not null and public.can_access_project(project_id)))
+                     with check (public.can_access_project(project_id))$p$, t);
+    execute format($p$create policy shared_delete on public.%I for delete to authenticated
+                     using (user_id = auth.uid() or public.can_admin_project(project_id))$p$, t);
   end loop;
 
   -- Tables a user may read and add to, and delete, but not rewrite.
@@ -391,8 +517,8 @@ begin
     execute format('drop policy if exists own_insert on public.%I', t);
     execute format('drop policy if exists own_delete on public.%I', t);
     execute format('create policy own_select on public.%I for select to authenticated using (user_id = auth.uid())', t);
-    execute format('create policy own_insert on public.%I for insert to authenticated with check (user_id = auth.uid() and public.owns_project(project_id)%s)',
-                   t, case when t = 'fix_outcomes' then ' and public.owns_lesson(lesson_id)' else '' end);
+    execute format('create policy own_insert on public.%I for insert to authenticated with check (user_id = auth.uid() and public.can_access_project(project_id)%s)',
+                   t, case when t = 'fix_outcomes' then ' and public.can_see_lesson(lesson_id)' else '' end);
     execute format('create policy own_delete on public.%I for delete to authenticated using (user_id = auth.uid())', t);
   end loop;
 
@@ -401,6 +527,83 @@ begin
     execute format('drop policy if exists own_select on public.%I', t);
     execute format('create policy own_select on public.%I for select to authenticated using (user_id = auth.uid())', t);
   end loop;
+end $$;
+
+
+-- Teams: members see their team; owners and admins rename it. Billing
+-- columns are written only by the server (Stripe webhook).
+alter table public.teams enable row level security;
+alter table public.team_members enable row level security;
+alter table public.team_invites enable row level security;
+
+drop policy if exists team_select on public.teams;
+drop policy if exists team_insert on public.teams;
+drop policy if exists team_update on public.teams;
+drop policy if exists team_delete on public.teams;
+create policy team_select on public.teams for select to authenticated using (owner_id = auth.uid() or public.is_team_member(id));
+create policy team_insert on public.teams for insert to authenticated with check (owner_id = auth.uid());
+create policy team_update on public.teams for update to authenticated
+  using (public.team_role(id) in ('owner', 'admin')) with check (public.team_role(id) in ('owner', 'admin'));
+create policy team_delete on public.teams for delete to authenticated using (owner_id = auth.uid());
+
+drop policy if exists member_select on public.team_members;
+drop policy if exists member_insert_owner on public.team_members;
+drop policy if exists member_update on public.team_members;
+drop policy if exists member_delete on public.team_members;
+create policy member_select on public.team_members for select to authenticated using (public.is_team_member(team_id));
+-- The only member a user can add directly is themself as owner of a team they just created.
+create policy member_insert_owner on public.team_members for insert to authenticated
+  with check (user_id = auth.uid() and role = 'owner'
+              and exists (select 1 from public.teams t where t.id = team_id and t.owner_id = auth.uid()));
+create policy member_update on public.team_members for update to authenticated
+  using (public.team_role(team_id) = 'owner' and role <> 'owner')
+  with check (public.team_role(team_id) = 'owner' and role in ('admin', 'member'));
+create policy member_delete on public.team_members for delete to authenticated
+  using ((user_id = auth.uid() and role <> 'owner')
+         or (role <> 'owner' and public.team_role(team_id) in ('owner', 'admin')));
+
+drop policy if exists invite_select on public.team_invites;
+drop policy if exists invite_insert on public.team_invites;
+drop policy if exists invite_delete on public.team_invites;
+create policy invite_select on public.team_invites for select to authenticated using (public.team_role(team_id) in ('owner', 'admin'));
+create policy invite_insert on public.team_invites for insert to authenticated
+  with check (invited_by = auth.uid() and public.team_role(team_id) in ('owner', 'admin'));
+create policy invite_delete on public.team_invites for delete to authenticated using (public.team_role(team_id) in ('owner', 'admin'));
+
+-- Members of a team, with their email and name, for people in that team.
+-- (Profiles are otherwise private to their owner.)
+create or replace function public.team_member_list(p_team uuid)
+returns table (user_id uuid, email text, display_name text, role text, joined_at timestamptz)
+language sql stable security definer set search_path = public, pg_temp as $$
+  select m.user_id, p.email, p.display_name, m.role, m.created_at
+    from public.team_members m join public.profiles p on p.id = m.user_id
+   where m.team_id = p_team and public.is_team_member(p_team)
+   order by case m.role when 'owner' then 0 when 'admin' then 1 else 2 end, m.created_at
+$$;
+
+-- Accept an invite: checks the secret token, that it was sent to this
+-- person's email, that it has not expired, and that the team has a free seat.
+create or replace function public.accept_team_invite(p_token_hash text) returns uuid
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  inv public.team_invites;
+  my_email text;
+  t public.teams;
+  used int;
+begin
+  select * into inv from public.team_invites where token_hash = p_token_hash for update;
+  if inv.id is null then raise exception 'invite_not_found'; end if;
+  if inv.accepted_at is not null then raise exception 'invite_used'; end if;
+  if inv.expires_at < now() then raise exception 'invite_expired'; end if;
+  select email into my_email from public.profiles where id = auth.uid();
+  if my_email is null or lower(my_email) <> lower(inv.email) then raise exception 'invite_wrong_email'; end if;
+  select * into t from public.teams where id = inv.team_id;
+  select count(*) into used from public.team_members where team_id = t.id;
+  if used >= t.seats then raise exception 'team_full'; end if;
+  insert into public.team_members (team_id, user_id, role) values (inv.team_id, auth.uid(), inv.role)
+    on conflict (team_id, user_id) do nothing;
+  update public.team_invites set accepted_at = now() where id = inv.id;
+  return inv.team_id;
 end $$;
 
 drop policy if exists own_profile_select on public.profiles;
@@ -421,6 +624,15 @@ drop policy if exists own_keys_update on public.api_keys;
 create policy own_keys_update on public.api_keys for update to authenticated
   using (user_id = auth.uid()) with check (user_id = auth.uid());
 
+drop trigger if exists keep_owner on public.projects;
+create trigger keep_owner before update on public.projects for each row execute function public.keep_owner();
+drop trigger if exists keep_owner on public.lessons;
+create trigger keep_owner before update on public.lessons for each row execute function public.keep_owner();
+drop trigger if exists keep_owner on public.rules;
+create trigger keep_owner before update on public.rules for each row execute function public.keep_owner();
+drop trigger if exists keep_owner on public.teams;
+create trigger keep_owner before update on public.teams for each row execute function public.keep_owner();
+
 -- Table privileges. Anonymous visitors get nothing. Signed-in users get only
 -- what the policies above allow. integration_secrets, stripe_events and
 -- schema_version have no policies, so signed-in users cannot touch them.
@@ -433,6 +645,13 @@ grant select on public.profiles to authenticated;
 grant update (display_name, digest_opt_in, timezone) on public.profiles to authenticated;
 grant select, insert on public.api_keys to authenticated;
 grant update (revoked_at, label) on public.api_keys to authenticated;
+grant select, insert, delete on public.teams, public.team_members, public.team_invites to authenticated;
+grant update (name) on public.teams to authenticated;
+grant update (role) on public.team_members to authenticated;
+revoke execute on function public.accept_team_invite(text) from public, anon;
+revoke execute on function public.team_member_list(uuid) from public, anon;
+grant execute on function public.team_member_list(uuid) to authenticated;
+grant execute on function public.accept_team_invite(text) to authenticated;
 grant usage on all sequences in schema public to authenticated;
 revoke execute on function public.search_lessons(text, text, uuid, int) from public, anon;
 grant execute on function public.search_lessons(text, text, uuid, int) to authenticated;

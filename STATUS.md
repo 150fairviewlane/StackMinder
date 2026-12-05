@@ -61,7 +61,7 @@ Dave asked for a second long unattended run. Order, one piece at a time, each te
 | A3 | Connection guides: Cursor, Claude, ChatGPT | Done (`docs/CONNECTING.md` + Setup page; Cursor is now Grok Build; Grok added) |
 | A4 | Onboarding polish | Done (first-run checklist, one-tap Add to Replit (needs live check), live Connected status) |
 | B1 | Semantic search with pgvector | Done (8 tests on real pgvector; Voyage API needs live check) |
-| B2 | Team workspaces | Not started |
+| B2 | Team workspaces | Done (11 tests incl. row-level security and Team billing webhooks; Stripe portal seat changes and invite email need live check) |
 | B3 | Pro features and pricing extras | Not started |
 | - | Refresh STATUS, DECISIONS, README, zip, PDF | Not started |
 

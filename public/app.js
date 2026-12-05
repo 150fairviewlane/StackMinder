@@ -208,13 +208,20 @@ const routes = {
   rules: renderRules,
   setup: renderSetup,
   integrations: renderIntegrations,
+  team: renderTeam,
+  join: renderJoin,
   account: renderAccount,
 };
 
 async function route() {
+  if (location.hash.startsWith('#/join?token=')) localStorage.setItem('dfx-join', location.hash.split('token=')[1]);
   if (!token) return renderSignIn();
   $nav.hidden = false;
-  const [, name = '', arg] = (location.hash || '#/').split('/');
+  const [, rawName = '', arg] = (location.hash || '#/').split('/');
+  const name = rawName.split('?')[0];
+  // An invite link opened before signing in: continue it now.
+  const pendingJoin = localStorage.getItem('dfx-join');
+  if (pendingJoin && name !== 'join') { location.hash = `#/join?token=${pendingJoin}`; return; }
   for (const a of $nav.querySelectorAll('a')) a.classList.toggle('active', (a.dataset.route === 'home' ? '' : a.dataset.route) === name);
   loading();
   try {
@@ -248,7 +255,7 @@ async function renderHome() {
         ? h('div.grid', projects.map((p) => h('a.card', { href: `#/project/${p.id}`, style: 'text-decoration:none;color:inherit' },
             h('h3', p.name), p.description ? h('p.small.muted', p.description) : null,
             h('p.small', `${p.lesson_count} lesson${p.lesson_count === 1 ? '' : 's'}`),
-            h('div.tags', p.github_repo ? h('span.pill.gray', 'GitHub') : null, p.lovable_project_id ? h('span.pill.gray', 'Lovable') : null, p.sentry_project ? h('span.pill.gray', 'Sentry') : null))))
+            h('div.tags', p.team_name ? h('span.pill', `Team: ${p.team_name}`) : null, p.github_repo ? h('span.pill.gray', 'GitHub') : null, p.lovable_project_id ? h('span.pill.gray', 'Lovable') : null, p.sentry_project ? h('span.pill.gray', 'Sentry') : null))))
         : h('div.empty', 'No projects yet. They appear when an AI tool saves its first lesson, or you can add one.')),
     renderCheckRate(tools),
   );
@@ -454,7 +461,7 @@ async function renderProject(id) {
 
   show($app, 
     h('div.spread',
-      h('div.stack', { style: 'gap:6px' }, h('a.small', { href: '#/' }, 'All projects'), h('h1', p.name), p.description ? h('p.muted', p.description) : null),
+      h('div.stack', { style: 'gap:6px' }, h('a.small', { href: '#/' }, 'All projects'), h('h1', p.name), p.description ? h('p.muted', p.description) : null, p.team_name ? h('span.pill', { style: 'align-self:flex-start' }, `Shared with ${p.team_name}`) : null),
       h('div.row', h('button.btn', { onclick: () => editProject(p, reload) }, 'Settings'), h('button.btn.primary', { onclick: () => contextPack(p) }, 'Copy context pack'))),
     h('div.grid',
       h('div.card.soft', h('h3', 'Import history'), h('p.small', 'Turn past fixes into lessons automatically.'),
@@ -485,11 +492,16 @@ function editProject(p, onChange) {
     sentry_org: h('input', { type: 'text', value: p.sentry_org || '', placeholder: 'organization slug' }),
     sentry_project: h('input', { type: 'text', value: p.sentry_project || '', placeholder: 'project slug' }),
   };
-  dialog('Project settings', h('div.stack', h('label', 'Name', f.name), h('label', 'Description', f.description), h('label', 'GitHub repository', f.github_repo),
+  const teams = (me.teams || []);
+  const share = h('select', h('option', { value: '' }, 'Only me (private)'), teams.map((t) => h('option', { value: t.id, selected: p.team_id === t.id }, `Shared with ${t.name}`)));
+  if (p.team_id && !teams.some((t) => t.id === p.team_id)) share.append(h('option', { value: p.team_id, selected: true }, `Shared with ${p.team_name || 'a team'}`));
+  dialog('Project settings', h('div.stack', h('label', 'Name', f.name),
+    teams.length || p.team_id ? h('label', 'Who can see this project', share, h('span.tiny.muted', 'Team members can read and add lessons and rules in shared projects.')) : null, h('label', 'Description', f.description), h('label', 'GitHub repository', f.github_repo),
     h('label', 'Lovable project id', f.lovable_project_id), h('div.row', h('label', { style: 'flex:1' }, 'Sentry organization', f.sentry_org), h('label', { style: 'flex:1' }, 'Sentry project', f.sentry_project))), (close) => [
     h('button.btn.primary', { onclick: async () => {
       const body = {};
       for (const [k, el] of Object.entries(f)) body[k] = el.value.trim() || (k === 'name' ? p.name : null);
+      if (teams.length || p.team_id) body.team_id = share.value || null;
       try { await api(`/projects/${p.id}`, { method: 'PATCH', body }); close(); toast('Saved'); onChange(); } catch (err) { showError(err); }
     } }, 'Save'),
     h('button.btn.danger', { onclick: async () => {
@@ -663,11 +675,103 @@ async function renderIntegrations() {
 // Account and billing
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Team
+// ---------------------------------------------------------------------------
+
+async function renderTeam() {
+  const { teams, team_price_available } = await api('/teams');
+  me.teams = teams;
+  if (location.hash.includes('checkout=success')) toast('Team plan started. Seats update in a moment.');
+  const nameInput = h('input', { type: 'text', placeholder: 'Team name, e.g. "Studio"' });
+  const createCard = h('div.card.stack',
+    h('h3', teams.length ? 'Start another team' : 'Work with other people'),
+    teams.length ? null : h('p.small', 'A team shares the projects you choose. Everyone\'s AI tools learn from each other\'s fixes in those projects. Your other projects, keys and settings stay private.'),
+    h('div.row', h('div', { style: 'flex:1 1 220px' }, nameInput), h('button.btn.primary', { onclick: async () => {
+      try { await api('/teams', { method: 'POST', body: { name: nameInput.value } }); toast('Team created'); renderTeam(); } catch (err) { showError(err); }
+    } }, 'Create team')),
+    h('p.tiny.muted', 'Inviting people needs the Team plan: $15 per person per month.'));
+
+  const teamCard = (t) => {
+    const admin = t.role === 'owner' || t.role === 'admin';
+    const email = h('input', { type: 'email', placeholder: 'their@email.com', autocomplete: 'off' });
+    const role = h('select', h('option', { value: 'member' }, 'Member'), h('option', { value: 'admin' }, 'Admin (can invite)'));
+    const inviteResult = h('div');
+    const seatsUsed = t.members.length + t.invites.length;
+    const seats = h('input', { type: 'number', min: 2, max: 200, value: Math.max(2, seatsUsed + 1), style: 'max-width:110px' });
+    return h('section.card.stack',
+      h('div.spread', h('div', h('h2', t.name), h('p.tiny.muted', `You are ${t.role === 'owner' ? 'the owner' : `a${t.role === 'admin' ? 'n admin' : ' member'}`}`)),
+        t.plan === 'team' ? h('span.pill.ok', `Team plan · ${t.seats} seats`) : h('span.pill.gray', 'No Team plan yet')),
+      h('h3', 'People'),
+      h('div.stack', { style: 'gap:8px' }, t.members.map((m) => h('div.spread.member',
+        h('div', h('b', m.display_name || m.email), h('p.tiny.muted', [m.email, m.role].filter(Boolean).join(' · '))),
+        h('div.row', { style: 'gap:6px' },
+          t.role === 'owner' && m.role !== 'owner'
+            ? h('button.btn.small', { onclick: async () => { try { await api(`/teams/${t.id}/members/${m.user_id}`, { method: 'PATCH', body: { role: m.role === 'admin' ? 'member' : 'admin' } }); renderTeam(); } catch (err) { showError(err); } } }, m.role === 'admin' ? 'Make member' : 'Make admin')
+            : null,
+          m.user_id === me.user.id && m.role !== 'owner'
+            ? h('button.btn.small.danger', { onclick: async () => { if (!confirm(`Leave ${t.name}? You will no longer see its shared projects.`)) return; await api(`/teams/${t.id}/members/${m.user_id}`, { method: 'DELETE' }); renderTeam(); } }, 'Leave')
+            : admin && m.role !== 'owner'
+              ? h('button.btn.small.danger', { onclick: async () => { if (!confirm(`Remove ${m.email} from ${t.name}?`)) return; await api(`/teams/${t.id}/members/${m.user_id}`, { method: 'DELETE' }); renderTeam(); } }, 'Remove')
+              : null)))),
+      admin ? h('div.stack',
+        h('h3', 'Invite someone'),
+        h('div.row', h('div', { style: 'flex:2 1 220px' }, email), h('div', { style: 'flex:1 1 160px' }, role),
+          h('button.btn.primary', { onclick: async () => {
+            try {
+              const r = await api(`/teams/${t.id}/invites`, { method: 'POST', body: { email: email.value, role: role.value } });
+              show(inviteResult, h('div.card.soft.stack', h('p.small', r.emailed ? `Invite emailed to ${r.invite.email}. You can also send this link:` : `Send this link to ${r.invite.email}. It works for 14 days, only for that email address.`), copyBox(null, r.url, 'Copy link')));
+              email.value = '';
+            } catch (err) { showError(err); }
+          } }, 'Invite')),
+        inviteResult,
+        t.invites.length ? h('div.stack', { style: 'gap:6px' }, h('p.small.muted', 'Waiting to join:'), t.invites.map((i) => h('div.spread', h('span.small', `${i.email} · ${i.role}`),
+          h('button.btn.small', { onclick: async () => { await api(`/teams/${t.id}/invites/${i.id}`, { method: 'DELETE' }); renderTeam(); } }, 'Cancel invite')))) : null) : null,
+      h('h3', 'Shared projects'),
+      t.projects.length
+        ? h('div.tags', t.projects.map((p) => h('a.pill', { href: `#/project/${p.id}` }, p.name)))
+        : h('p.small.muted', 'None yet. Open one of your projects, tap Settings, and choose "Shared with ' + t.name + '".'),
+      t.role === 'owner' ? h('div.stack',
+        h('h3', 'Billing'),
+        t.plan === 'team'
+          ? h('div.row', h('span.small', `${seatsUsed} of ${t.seats} seats used.`), h('button.btn', { onclick: async () => { try { const { url } = await api(`/teams/${t.id}/billing/portal`, { method: 'POST' }); location.href = url; } catch (err) { showError(err); } } }, 'Manage billing (seats, card)'))
+          : team_price_available
+            ? h('div.row', h('label', { style: 'flex:0 0 auto' }, 'Seats', seats), h('button.btn.primary', { onclick: async () => {
+                try { const { url } = await api(`/teams/${t.id}/billing/checkout`, { method: 'POST', body: { seats: Number(seats.value) } }); location.href = url; } catch (err) { showError(err); }
+              } }, 'Start Team plan ($15 per seat / month)'))
+            : h('p.small.muted', 'Payments are not switched on yet.'),
+        h('div', h('button.btn.small.danger', { onclick: async () => {
+          if (!confirm(`Delete ${t.name}? Shared projects go back to the people who created them. Nothing is deleted.`)) return;
+          try { await api(`/teams/${t.id}`, { method: 'DELETE' }); toast('Team deleted'); renderTeam(); } catch (err) { showError(err); }
+        } }, 'Delete team'))) : null,
+    );
+  };
+
+  show($app,
+    h('h1', 'Team'),
+    h('p.lead', 'Share chosen projects so everyone\'s AI tools learn from each other\'s fixes.'),
+    ...teams.map(teamCard),
+    createCard,
+  );
+}
+
+async function renderJoin() {
+  const t = new URLSearchParams(location.hash.split('?')[1] || '').get('token');
+  localStorage.removeItem('dfx-join');
+  if (!t) return show($app, h('div.empty', 'This invite link is incomplete.'));
+  show($app,
+    h('h1', 'Join a team'),
+    h('div.card.stack', h('p', `You are signed in as ${me.user.email}. The invite must have been sent to this address.`),
+      h('div', h('button.btn.primary', { onclick: async () => {
+        try { const { team } = await api('/teams/join', { method: 'POST', body: { token: t } }); toast(`You joined ${team.name}`); location.hash = '#/team'; } catch (err) { showError(err); }
+      } }, 'Join the team'))));
+}
+
 async function renderAccount() {
   const billing = await api('/billing').catch(() => null);
   const digest = h('input', { type: 'checkbox', checked: me.profile?.digest_opt_in });
   digest.addEventListener('change', () => api('/me', { method: 'PATCH', body: { digest_opt_in: digest.checked } }).then(() => toast('Saved')));
-  const plan = me.profile?.plan || 'free';
+  const plan = me.plan || me.profile?.plan || 'free';
   const lim = (n) => (n > 1e9 ? 'Unlimited' : n.toLocaleString());
 
   const planCard = (key, title, price, sub, lines) => h('div.card', { class: plan === key || (key === 'builder' && plan === 'founding' && false) ? 'brand' : '' },

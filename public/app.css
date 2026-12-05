@@ -88,3 +88,4 @@ dialog form,dialog .dlg{padding:22px;display:flex;flex-direction:column;gap:14px
 .checklist li.done span:last-child { color: #64748B; text-decoration: line-through; }
 .checklist li.next a { font-weight: 600; }
 .status.ok { color: #15803D; }
+@media (max-width: 900px) { .nav a { padding: 10px 8px; } }

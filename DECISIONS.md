@@ -207,3 +207,16 @@ Reviewed every entry point (MCP, dashboard API, webhooks, OAuth callback, cron, 
 - **Embeddings are in a separate table** (`lesson_embeddings`, in `db/vector.sql`), visible only when the lesson itself is visible, so the lessons table never depends on pgvector and future sharing rules apply automatically.
 - **The app now updates its tables on every start** (with a lock so two instances never do it at once), so new versions bring their database changes without anyone running SQL.
 - **Needs live check:** Voyage API with a real key, and tuning the 0.55 threshold on real lessons. Tested with pgvector 0.6 locally and a stand-in embedder.
+
+## B2. Team workspaces
+
+- **A team shares the projects you choose, nothing else.** Personal projects, lessons without a project, access keys, integrations (GitHub/Lovable/Sentry tokens), alerts and the check-rate panel stay private. Chosen because the first market is solo builders who may bring in a freelancer or client for one app, not their whole account.
+- **Enforced in the database, not just the app:** new row-level security rules let team members read and add lessons and rules in shared projects; outsiders still see nothing (tested through the API, the search function and semantic search). A trigger stops anyone from changing who owns a row.
+- **Roles:** owner (billing, roles, delete team), admin (invite and remove people, share/unshare projects, delete any shared lesson), member (read, add and improve shared lessons and rules; delete only their own). A member can share their own project into the team.
+- **Invites by email with a secret link,** valid 14 days, single use, and only for the invited email address (checked in the database). Only a hash of the link is stored. Sent through Resend when configured; the link is always shown to the inviter too, so it works without email.
+- **Billing: Team plan $15 per seat per month** (from the brief), one Stripe subscription per team with quantity = seats, bought by the team owner (minimum 2 seats). Seats = members + open invites. Without the Team plan a team has 1 seat (its owner), so creating a team is free but inviting needs the plan. Seat changes and cancellation go through Stripe's billing portal (**needs live check:** turn on "customers can update quantities" in Stripe's portal settings).
+- **Team plan raises members' limits** to Team limits while the team pays (a Free member can add more projects). Each person's own counts (projects, memories) are of their own rows only; team projects do not use up a member's personal limits.
+- **Leaving or deleting:** a person who leaves keeps their own lessons; what they added to shared projects stays with the project. Deleting a team (only after cancelling the plan) returns each shared project to the person who created it. Nothing is deleted.
+- **Up to 3 owned teams per person** (abuse guard). Invites count toward the "heavy" rate limit and are blocked in the demo, so DejaFixed cannot be used to send spam.
+- **Demo data now includes a team** (Riverside Studio, with a demo teammate and a shared Client Portal project).
+- **Fixed:** links with a query part (like "Add a lesson" from the Overview) opened the Overview instead of the right page.

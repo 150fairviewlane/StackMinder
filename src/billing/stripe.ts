@@ -6,13 +6,17 @@ import Stripe from 'stripe';
 import { config } from '../config.js';
 import { withService, type Db } from '../db.js';
 
-export type PriceKey = 'builder_monthly' | 'builder_yearly' | 'founding_monthly';
-export const PRICE_KEYS: PriceKey[] = ['builder_monthly', 'builder_yearly', 'founding_monthly'];
+export type PriceKey = 'builder_monthly' | 'builder_yearly' | 'founding_monthly' | 'pro_monthly' | 'team_monthly';
+export const PRICE_KEYS: PriceKey[] = ['builder_monthly', 'builder_yearly', 'founding_monthly', 'pro_monthly', 'team_monthly'];
+/** Prices a person can buy for themselves (Team is bought for a team). */
+export const PERSONAL_PRICE_KEYS = ['builder_monthly', 'builder_yearly', 'founding_monthly', 'pro_monthly'] as const;
 
-export const PRICE_PLAN: Record<PriceKey, 'builder' | 'founding'> = {
+export const PRICE_PLAN: Record<PriceKey, 'builder' | 'founding' | 'pro' | 'team'> = {
   builder_monthly: 'builder',
   builder_yearly: 'builder',
   founding_monthly: 'founding',
+  pro_monthly: 'pro',
+  team_monthly: 'team',
 };
 
 /** What each price is, for the setup script. Lookup keys make it re-runnable. */
@@ -20,6 +24,8 @@ export const PRICE_CATALOG: Record<PriceKey, { product: string; amount: number; 
   builder_monthly: { product: 'DejaFixed Builder', amount: 1000, interval: 'month', nickname: 'Builder monthly' },
   builder_yearly: { product: 'DejaFixed Builder', amount: 9900, interval: 'year', nickname: 'Builder yearly' },
   founding_monthly: { product: 'DejaFixed Founding Member', amount: 500, interval: 'month', nickname: 'Founding member monthly (locked for life)' },
+  pro_monthly: { product: 'DejaFixed Pro', amount: 2900, interval: 'month', nickname: 'Pro monthly' },
+  team_monthly: { product: 'DejaFixed Team', amount: 1500, interval: 'month', nickname: 'Team, per seat per month' },
 };
 
 let client: Stripe | null = null;
@@ -33,7 +39,7 @@ export function priceId(key: PriceKey): string | undefined {
   return config.stripePrice(key);
 }
 
-export function planForPrice(id: string | undefined | null): 'builder' | 'founding' | null {
+export function planForPrice(id: string | undefined | null): 'builder' | 'founding' | 'pro' | 'team' | null {
   if (!id) return null;
   for (const k of PRICE_KEYS) if (priceId(k) === id) return PRICE_PLAN[k];
   return null;
@@ -77,6 +83,34 @@ export async function createCheckout(opts: {
   return session.url;
 }
 
+/** Checkout for a team: Team price per seat, quantity = seats. */
+export async function createTeamCheckout(opts: { stripe: Stripe; db: Db; userId: string; email: string | null; teamId: string; seats: number }): Promise<string> {
+  const id = priceId('team_monthly');
+  if (!id) throw new Error('STRIPE_PRICE_TEAM_MONTHLY is not set');
+  const team = (await opts.db.query(`select stripe_customer_id from teams where id = $1`, [opts.teamId])).rows[0];
+  const session = await opts.stripe.checkout.sessions.create({
+    mode: 'subscription',
+    line_items: [{ price: id, quantity: Math.max(2, Math.min(200, Math.floor(opts.seats))) }],
+    client_reference_id: opts.userId,
+    ...(team?.stripe_customer_id ? { customer: team.stripe_customer_id } : opts.email ? { customer_email: opts.email } : {}),
+    metadata: { user_id: opts.userId, team_id: opts.teamId, price_key: 'team_monthly' },
+    subscription_data: { metadata: { user_id: opts.userId, team_id: opts.teamId, price_key: 'team_monthly' } },
+    allow_promotion_codes: true,
+    success_url: `${config.appUrl}/#/team?checkout=success`,
+    cancel_url: `${config.appUrl}/#/team?checkout=cancel`,
+  });
+  if (!session.url) throw new Error('Stripe did not return a checkout address');
+  return session.url;
+}
+
+/** Billing portal for a team (change seats, card, cancel). */
+export async function createTeamPortal(opts: { stripe: Stripe; db: Db; teamId: string }): Promise<string> {
+  const row = (await opts.db.query(`select stripe_customer_id from teams where id = $1`, [opts.teamId])).rows[0];
+  if (!row?.stripe_customer_id) throw new Error('No billing account for this team yet.');
+  const s = await opts.stripe.billingPortal.sessions.create({ customer: row.stripe_customer_id, return_url: `${config.appUrl}/#/team` });
+  return s.url;
+}
+
 export async function createPortal(opts: { stripe: Stripe; db: Db; userId: string }): Promise<string> {
   const row = (await opts.db.query(`select stripe_customer_id from subscriptions where user_id = $1`, [opts.userId])).rows[0];
   if (!row?.stripe_customer_id) throw new Error('No billing account yet.');
@@ -86,7 +120,26 @@ export async function createPortal(opts: { stripe: Stripe; db: Db; userId: strin
 
 const ACTIVE = new Set(['active', 'trialing', 'past_due']);
 
+/** Team subscriptions: one subscription per team, quantity = seats. */
+async function applyTeamSubscription(db: Db, sub: Stripe.Subscription, teamId: string) {
+  const item = sub.items?.data?.[0];
+  const customer = typeof sub.customer === 'string' ? sub.customer : sub.customer?.id;
+  const active = ACTIVE.has(sub.status);
+  const seats = Math.max(1, item?.quantity ?? 1);
+  const periodEnd = item?.current_period_end ? new Date(item.current_period_end * 1000) : null;
+  await withService(db, (tx) =>
+    tx.query(
+      `update teams set plan = $2, seats = $3, stripe_customer_id = $4, stripe_subscription_id = $5,
+              subscription_status = $6, current_period_end = $7
+        where id = $1`,
+      [teamId, active ? 'team' : 'none', active ? seats : 1, customer, sub.id, sub.status, periodEnd],
+    ),
+  );
+}
+
 async function applySubscription(db: Db, sub: Stripe.Subscription, userIdHint?: string | null) {
+  const teamId = (sub.metadata?.team_id as string | undefined) ?? (await db.query(`select id from teams where stripe_subscription_id = $1`, [sub.id])).rows[0]?.id;
+  if (teamId) return applyTeamSubscription(db, sub, teamId);
   const item = sub.items?.data?.[0];
   const pid = item?.price?.id;
   const customer = typeof sub.customer === 'string' ? sub.customer : sub.customer?.id;
@@ -98,7 +151,8 @@ async function applySubscription(db: Db, sub: Stripe.Subscription, userIdHint?: 
     console.warn('[stripe] subscription event for unknown user', sub.id);
     return;
   }
-  const paidPlan = planForPrice(pid) ?? (sub.metadata?.price_key ? PRICE_PLAN[sub.metadata.price_key as PriceKey] : null);
+  let paidPlan = planForPrice(pid) ?? (sub.metadata?.price_key ? PRICE_PLAN[sub.metadata.price_key as PriceKey] : null);
+  if (paidPlan === 'team') paidPlan = null; // Team is never a personal plan
   const plan = ACTIVE.has(sub.status) && paidPlan ? paidPlan : 'free';
   const periodEnd = item?.current_period_end ? new Date(item.current_period_end * 1000) : null;
   await withService(db, async (tx) => {
@@ -129,7 +183,9 @@ export async function handleStripeEvent(db: Db, stripe: Stripe, event: Stripe.Ev
         if (!userId || !s.subscription) return 'ignored';
         const subId = typeof s.subscription === 'string' ? s.subscription : s.subscription.id;
         const sub = await stripe.subscriptions.retrieve(subId);
-        await applySubscription(db, sub, userId);
+        const teamId = s.metadata?.team_id as string | undefined;
+        if (teamId) await applyTeamSubscription(db, sub, teamId);
+        else await applySubscription(db, sub, userId);
         return 'handled';
       }
       case 'customer.subscription.created':

@@ -4,13 +4,15 @@
 import express, { type NextFunction, type Request, type Response, type Router } from 'express';
 import { z } from 'zod';
 import { scheduleEmbedding } from '../search/semantic.js';
+import { acceptInvite, createTeam, deleteTeam, getTeam, inviteMember, listTeams, pendingInvites, removeMember, setMemberRole, TeamError, teamMembers } from '../teams/teams.js';
+import { sendTeamInvite } from '../teams/email.js';
 import type { Client } from '@modelcontextprotocol/client';
 import { createApiKey } from '../auth/apiKeys.js';
 import { connectLovable, startLovableOAuth } from '../integrations/lovable.js';
 import { fetchLovableHistory, pushLovableKnowledge } from '../importers/lovable.js';
 import { runSentryImport } from '../importers/sentry.js';
 import type Stripe from 'stripe';
-import { createCheckout, createPortal, foundingOpen, PRICE_KEYS, priceId, stripeClient } from '../billing/stripe.js';
+import { createCheckout, createPortal, createTeamCheckout, createTeamPortal, foundingOpen, PERSONAL_PRICE_KEYS, PRICE_KEYS, priceId, stripeClient } from '../billing/stripe.js';
 import { config } from '../config.js';
 import { withUser, type Db, type Tx } from '../db.js';
 import * as mem from '../core/memory.js';
@@ -19,7 +21,7 @@ import { fetchGithubHistory } from '../importers/github.js';
 import { runImport } from '../importers/runner.js';
 import { parseRepo } from '../integrations/github.js';
 import { connectedProviders, deleteSecret, getSecret, saveSecret, type Provider } from '../integrations/secrets.js';
-import { limitsFor, PlanLimitError } from '../plans.js';
+import { effectivePlan, limitsFor, PlanLimitError } from '../plans.js';
 import { openAlerts, refreshAlerts } from '../alerts/engine.js';
 import { buildDigest } from '../alerts/digest.js';
 import { buildContextPack, packLessons } from '../packs/contextPack.js';
@@ -69,6 +71,8 @@ export function apiErrorHandler(err: unknown, _req: Request, res: Response, _nex
     res.status(err.status).json({ error: err.message });
   } else if ((err as { code?: string })?.code === '23505') {
     res.status(409).json({ error: 'That already exists.' });
+  } else if ((err as { code?: string })?.code === '42501') {
+    res.status(403).json({ error: 'You do not have permission to do that.' });
   } else if ((err as { code?: string })?.code === '22P02') {
     res.status(400).json({ error: 'Invalid id.' });
   } else {
@@ -91,15 +95,18 @@ export function apiRouter(deps: ApiDeps): Router {
       const profile = (await tx.query('select email, display_name, plan, digest_opt_in, timezone from profiles where id = $1', [userId])).rows[0];
       const counts = (
         await tx.query(`select
-            (select count(*) from projects where not archived)::int as projects,
-            (select count(*) from lessons where status <> 'archived')::int as memories,
-            (select count(*) from api_keys where revoked_at is null)::int as tools`)
+            (select count(*) from projects where not archived and user_id = $1)::int as projects,
+            (select count(*) from lessons where status <> 'archived' and user_id = $1)::int as memories,
+            (select count(*) from api_keys where revoked_at is null)::int as tools`, [userId])
       ).rows[0];
+      const plan = await effectivePlan(tx, userId);
       return {
         user: { id: userId, email: req.user!.email ?? profile?.email },
         profile,
-        limits: limitsFor(profile?.plan),
+        plan,
+        limits: limitsFor(plan),
         usage: counts,
+        teams: (await listTeams(tx)).map((t) => ({ id: t.id, name: t.name, role: t.role })),
         integrations: await connectedProviders(db, userId),
       };
     }),
@@ -121,8 +128,10 @@ export function apiRouter(deps: ApiDeps): Router {
   r.get('/projects', asUser(db, async (_req, _res, tx) => {
     const rows = (
       await tx.query(`select p.id, p.name, p.description, p.github_repo, p.lovable_project_id, p.sentry_org, p.sentry_project, p.created_at,
+                             p.team_id, t.name as team_name, p.user_id = auth.uid() as is_owner,
                              (select count(*) from lessons l where l.project_id = p.id and l.status <> 'archived')::int as lesson_count
-                        from projects p where not archived order by p.created_at`)
+                        from projects p left join teams t on t.id = p.team_id
+                       where not p.archived order by p.created_at`)
     ).rows;
     return { projects: rows };
   }));
@@ -145,6 +154,7 @@ export function apiRouter(deps: ApiDeps): Router {
         sentry_org: z.string().max(200).nullable().optional(),
         sentry_project: z.string().max(200).nullable().optional(),
         archived: z.boolean().optional(),
+        team_id: uuid.nullable().optional(),
       })
       .parse(req.body);
     if (b.github_repo) {
@@ -499,7 +509,7 @@ export function apiRouter(deps: ApiDeps): Router {
     try {
       const s = stripe();
       if (!s) throw new HttpError(503, 'Payments are not switched on yet.');
-      const { price } = z.object({ price: z.enum(['builder_monthly', 'builder_yearly', 'founding_monthly']) }).parse(req.body);
+      const { price } = z.object({ price: z.enum(PERSONAL_PRICE_KEYS) }).parse(req.body);
       if (price === 'founding_monthly' && !(await foundingOpen(db))) throw new HttpError(409, 'Founding spots are all taken.');
       if (!priceId(price)) throw new HttpError(503, 'That plan is not available yet.');
       res.json({ url: await createCheckout({ stripe: s, db, userId: req.user!.id, email: req.user!.email, price }) });
@@ -547,6 +557,111 @@ export function apiRouter(deps: ApiDeps): Router {
       run.catch((err) => console.warn('[import] github import failed:', err.message));
       if (req.query.wait === '1') res.json(await run);
       else res.status(202).json({ started: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // --- Teams ------------------------------------------------------------------
+  const teamId = (req: Request) => uuid.parse(req.params.teamId);
+  const teamCall = (fn: Handler) =>
+    asUser(db, async (req, res, tx, userId) => {
+      try {
+        return await fn(req, res, tx, userId);
+      } catch (err) {
+        if (err instanceof TeamError) throw new HttpError(err.status, err.message);
+        throw err;
+      }
+    });
+
+  r.get('/teams', teamCall(async (_req, _res, tx) => {
+    const teams = await listTeams(tx);
+    return {
+      teams: await Promise.all(
+        teams.map(async (t) => ({
+          ...t,
+          members: await teamMembers(tx, t.id),
+          invites: t.role === 'member' ? [] : await pendingInvites(tx, t.id),
+          projects: (await tx.query(`select id, name from projects where team_id = $1 and not archived order by name`, [t.id])).rows,
+        })),
+      ),
+      team_price_available: Boolean(stripe() && priceId('team_monthly')),
+    };
+  }));
+
+  r.post('/teams', teamCall(async (req, _res, tx, userId) => {
+    const b = z.object({ name: z.string().trim().min(1).max(80) }).parse(req.body);
+    return { team: await createTeam(tx, userId, b.name) };
+  }));
+
+  r.patch('/teams/:teamId', teamCall(async (req, _res, tx) => {
+    const b = z.object({ name: z.string().trim().min(1).max(80) }).parse(req.body);
+    const r2 = await tx.query(`update teams set name = $2 where id = $1`, [teamId(req), b.name]);
+    if (!r2.rowCount) throw new HttpError(403, 'Only team owners and admins can rename the team.');
+    return { ok: true };
+  }));
+
+  r.delete('/teams/:teamId', teamCall(async (req, _res, tx) => {
+    await deleteTeam(tx, teamId(req));
+    return { ok: true };
+  }));
+
+  r.post('/teams/:teamId/invites', teamCall(async (req, _res, tx, userId) => {
+    const b = z.object({ email: z.string().trim().email().max(200), role: z.enum(['admin', 'member']).default('member') }).parse(req.body);
+    const { invite, url, team } = await inviteMember(tx, userId, teamId(req), b.email, b.role);
+    const emailed = await sendTeamInvite(b.email, team.name, req.user!.email, url).catch((err) => {
+      console.warn('[teams] invite email failed:', (err as Error).message);
+      return false;
+    });
+    // The link is shown once so it can also be sent by hand.
+    return { invite, url, emailed };
+  }));
+
+  r.delete('/teams/:teamId/invites/:inviteId', teamCall(async (req, _res, tx) => {
+    const r2 = await tx.query(`delete from team_invites where id = $1 and team_id = $2`, [uuid.parse(req.params.inviteId), teamId(req)]);
+    if (!r2.rowCount) throw new HttpError(404, 'Invite not found.');
+    return { ok: true };
+  }));
+
+  r.post('/teams/join', teamCall(async (req, _res, tx) => {
+    const b = z.object({ token: z.string().min(20).max(100) }).parse(req.body);
+    return { team: await acceptInvite(tx, b.token) };
+  }));
+
+  r.patch('/teams/:teamId/members/:userId', teamCall(async (req, _res, tx) => {
+    const b = z.object({ role: z.enum(['admin', 'member']) }).parse(req.body);
+    await setMemberRole(tx, teamId(req), uuid.parse(req.params.userId), b.role);
+    return { ok: true };
+  }));
+
+  r.delete('/teams/:teamId/members/:userId', teamCall(async (req, _res, tx, userId) => {
+    await removeMember(tx, userId, teamId(req), uuid.parse(req.params.userId));
+    return { ok: true };
+  }));
+
+  r.post('/teams/:teamId/billing/checkout', async (req, res, next) => {
+    try {
+      const s = stripe();
+      if (!s || !priceId('team_monthly')) throw new HttpError(503, 'The Team plan is not switched on yet.');
+      const { seats } = z.object({ seats: z.number().int().min(2).max(200) }).parse(req.body);
+      const id = uuid.parse(req.params.teamId);
+      const team = await withUser(db, req.user!.id, (tx) => getTeam(tx, id)).catch(() => null);
+      if (!team || team.role !== 'owner') throw new HttpError(403, 'Only the team owner can manage billing.');
+      if (team.plan === 'team') throw new HttpError(409, 'This team already has the Team plan. Use "Manage billing" to change seats.');
+      res.json({ url: await createTeamCheckout({ stripe: s, db, userId: req.user!.id, email: req.user!.email, teamId: id, seats }) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  r.post('/teams/:teamId/billing/portal', async (req, res, next) => {
+    try {
+      const s = stripe();
+      if (!s) throw new HttpError(503, 'Payments are not switched on yet.');
+      const id = uuid.parse(req.params.teamId);
+      const team = await withUser(db, req.user!.id, (tx) => getTeam(tx, id)).catch(() => null);
+      if (!team || team.role !== 'owner') throw new HttpError(403, 'Only the team owner can manage billing.');
+      res.json({ url: await createTeamPortal({ stripe: s, db, teamId: id }) });
     } catch (err) {
       next(err);
     }

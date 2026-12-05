@@ -121,7 +121,7 @@ export function createApp(deps: AppDeps): Express {
     requireUser(deps.verifyToken ?? supabaseVerifier(), { demoMode: deps.demoMode }),
     limitBy(limiter, 'api-user', LIMITS.apiPerUser, (req) => req.user?.id),
     limitBy(limiter, 'heavy-user', LIMITS.heavyPerUser, (req) =>
-      req.method === 'POST' && /^\/projects\/[^/]+\/(import|push)/.test(req.path) ? req.user?.id : undefined),
+      req.method === 'POST' && (/^\/projects\/[^/]+\/(import|push)/.test(req.path) || /^\/teams\/[^/]+\/invites$/.test(req.path)) ? req.user?.id : undefined),
     demoGuard,
     apiRouter({ db: deps.db, fetchImpl: deps.fetchImpl, lovableClient: deps.lovableClient, stripe: deps.stripe }),
     apiErrorHandler,

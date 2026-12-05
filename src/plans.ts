@@ -28,3 +28,23 @@ export class PlanLimitError extends Error {
     this.name = 'PlanLimitError';
   }
 }
+
+const RANK: Record<string, number> = { free: 0, builder: 1, founding: 1, pro: 2, team: 2 };
+
+/**
+ * The plan that applies to a person: their own, or Team if they belong to a
+ * team with an active Team subscription, whichever is higher.
+ */
+export async function effectivePlan(tx: { query: (q: string, v: unknown[]) => Promise<{ rows: { own: string | null; team: boolean }[] }> }, userId: string): Promise<Plan> {
+  const r = (
+    await tx.query(
+      `select (select plan from profiles where id = $1) as own,
+              exists (select 1 from team_members m join teams t on t.id = m.team_id
+                       where m.user_id = $1 and t.plan = 'team'
+                         and coalesce(t.subscription_status, 'active') in ('active', 'trialing', 'past_due')) as team`,
+      [userId],
+    )
+  ).rows[0];
+  const own = (r?.own ?? 'free') as Plan;
+  return r?.team && (RANK.team ?? 0) > (RANK[own] ?? 0) ? 'team' : own in PLAN_LIMITS ? own : 'free';
+}

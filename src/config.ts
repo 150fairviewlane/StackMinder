@@ -63,7 +63,7 @@ export const config = {
   get stripeWebhookSecret() {
     return env('STRIPE_WEBHOOK_SECRET');
   },
-  stripePrice(key: 'builder_monthly' | 'builder_yearly' | 'founding_monthly'): string | undefined {
+  stripePrice(key: string): string | undefined {
     return env(`STRIPE_PRICE_${key.toUpperCase()}`);
   },
   get resendApiKey() {
