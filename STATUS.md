@@ -9,7 +9,7 @@ Workspace: `/home/user/dejafixed` (Claude's container). A copy without `node_mod
 | 1 | Database schema + row-level security | Done | 10 passing (real local Postgres) |
 | 2 | MCP server, all tools, check logging | Done | 10 passing (real MCP client over HTTP, both protocol eras) |
 | 3 | GitHub importer | Done (needs live check against a real repo) | 5 passing (simulated GitHub API) |
-| 4 | Lesson extraction + rule-based fallback | Not started | |
+| 4 | Lesson extraction + rule-based fallback | Done (AI path needs live check with a real ANTHROPIC_API_KEY) | 9 passing (rules for real, AI with a simulated model, import runner on real Postgres) |
 | 5 | Dashboard (iPad-friendly) | Not started | |
 | 6 | Alerts engine + weekly digest | Not started | |
 | 7 | Context pack | Not started | |
@@ -20,4 +20,4 @@ Workspace: `/home/user/dejafixed` (Claude's container). A copy without `node_mod
 | 12 | Demo data | Not started | |
 | - | README, final STATUS, zip, PDF | Not started | |
 
-Next step: piece 4, lesson extraction (includes the import runner that saves lessons).
+Next step: piece 5, dashboard.
