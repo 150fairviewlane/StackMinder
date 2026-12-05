@@ -36,7 +36,7 @@ export function toolSetups(mcpUrl: string): ToolSetup[] {
         'In Replit, open Integrations (or the "MCP servers" panel in Agent settings) and choose "Add MCP server".',
         'Name: DejaFixed. Type: HTTP / Streamable HTTP.',
         `URL: ${mcpUrl}`,
-        'Add a header: Authorization = Bearer YOUR_KEY (the key you created below for Replit).',
+        'Add a header: Authorization = Bearer YOUR_KEY (the Replit key from step 1).',
         'Save, then ask Replit Agent: "List the DejaFixed tools you can use." It should name 7 tools.',
       ],
       instructionWhere:

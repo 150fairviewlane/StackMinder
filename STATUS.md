@@ -17,7 +17,7 @@ Workspace: `/home/user/dejafixed` (Claude's container). A copy without `node_mod
 | 9 | Lovable importer | Done (needs live check: OAuth approval and real output fields) | 6 passing (simulated Lovable MCP server) |
 | 10 | Sentry importer | Done (needs live check) | 3 passing (simulated Sentry API) |
 | 11 | Stripe Checkout | Done (needs live check in Stripe test mode) | 6 passing (signed webhooks for real, Stripe API simulated) |
-| 12 | Demo data | Not started | |
+| 12 | Demo data | Done | 5 passing; dashboard checked in headless Chrome at iPad and phone sizes |
 | - | README, final STATUS, zip, PDF | Not started | |
 
-Next step: piece 12, demo data (`scripts/seed-demo.ts`, `npm run db:seed-demo`), then a browser check of the dashboard in demo mode.
+Next step: README.md, final STATUS.md, zip and PDF. Full suite: 82 tests passing.

@@ -16,6 +16,11 @@ let me = null;
 // ---------------------------------------------------------------------------
 
 /** h('div.card', {onclick}, child, 'text', ...) builds DOM safely. */
+/** Replace an element's content, skipping empty (null/false) parts. */
+function show(el, ...nodes) {
+  el.replaceChildren(...nodes.flat().filter((n) => n !== null && n !== undefined && n !== false));
+}
+
 function h(tag, attrs, ...children) {
   const [name, ...classes] = tag.split('.');
   const el = document.createElement(name || 'div');
@@ -91,7 +96,8 @@ function ago(d) {
   if (s < 90) return 'just now';
   if (s < 3600) return `${Math.round(s / 60)} min ago`;
   if (s < 86400) return `${Math.round(s / 3600)} h ago`;
-  return `${Math.round(s / 86400)} days ago`;
+  const days = Math.round(s / 86400);
+  return days === 1 ? 'yesterday' : `${days} days ago`;
 }
 
 function showError(err) {
@@ -118,7 +124,7 @@ function dialog(title, body, actions) {
 }
 
 function loading() {
-  $app.replaceChildren(h('p.muted', 'Loading...'));
+  show($app, h('p.muted', 'Loading...'));
 }
 
 // ---------------------------------------------------------------------------
@@ -176,7 +182,7 @@ function renderSignIn() {
     if (error) toast(error.message);
   }
 
-  $app.replaceChildren(
+  show($app, 
     h('div.signin.stack',
       h('h1', 'Sign in to DejaFixed'),
       h('p.lead', 'One shared memory for every AI tool you build with.'),
@@ -216,7 +222,7 @@ async function route() {
     await (routes[name] || renderHome)(arg);
   } catch (err) {
     if (!token) return renderSignIn();
-    $app.replaceChildren(h('div.empty', 'Could not load this page: ', err.message));
+    show($app, h('div.empty', 'Could not load this page: ', err.message));
   }
 }
 
@@ -231,7 +237,7 @@ async function renderHome() {
     api('/alerts').catch(() => ({ alerts: [] })),
   ]);
   const name = me.profile?.display_name || '';
-  $app.replaceChildren(
+  show($app, 
     h('div.spread', h('div.stack', h('h1', name ? `Hi ${name}` : 'Your memory'), h('p.lead', `${me.usage.memories} lessons across ${me.usage.projects} project${me.usage.projects === 1 ? '' : 's'}, shared by ${me.usage.tools} connected tool${me.usage.tools === 1 ? '' : 's'}.`)),
       h('div.row', h('a.btn.primary', { href: '#/memories?new=1' }, 'Add a lesson'), h('button.btn', { onclick: newProject }, 'New project'))),
     me.usage.tools === 0
@@ -251,11 +257,17 @@ async function renderHome() {
 
 function renderAlerts(alerts) {
   if (!alerts?.length) return null;
-  return h('section.stack', h('h2', 'Heads up'),
-    alerts.map((a) => h('div.alert', h('span.dot', { class: a.kind }),
-      h('div.stack', { style: 'gap:4px;flex:1' }, h('b', a.title), a.body ? h('p.small', a.body) : null,
-        a.project_name ? h('span.tiny.muted', a.project_name) : null),
-      h('button.btn.small', { onclick: async (e) => { await api(`/alerts/${a.id}/dismiss`, { method: 'POST' }); e.target.closest('.alert').remove(); } }, 'Dismiss'))));
+  const SHOW = 4; // the most important first; the rest behind "Show more"
+  const card = (a) => h('div.alert', h('span.dot', { class: a.kind }),
+    h('div.stack', { style: 'gap:4px;flex:1' }, h('b', a.title), a.body ? h('p.small', a.body) : null,
+      a.project_name ? h('span.tiny.muted', a.project_name) : null),
+    h('button.btn.small', { onclick: async (e) => { await api(`/alerts/${a.id}/dismiss`, { method: 'POST' }); e.target.closest('.alert').remove(); } }, 'Dismiss'));
+  const section = h('section.stack', h('h2', 'Heads up'), alerts.slice(0, SHOW).map(card));
+  if (alerts.length > SHOW) {
+    const more = h('button.btn.small', { onclick: () => { more.replaceWith(...alerts.slice(SHOW).map(card)); } }, `Show ${alerts.length - SHOW} more`);
+    section.append(h('div', more));
+  }
+  return section;
 }
 
 const HEALTH = {
@@ -294,7 +306,7 @@ async function fixIt(tool) {
   const body = h('div.stack');
   const draw = () => {
     const s = ladder[step];
-    body.replaceChildren(
+    show(body, 
       h('p.small.muted', `Step ${step + 1} of ${ladder.length}`),
       h('h3', s.title), h('p', s.body),
       s.key === 'reinstall_instruction' ? copyBox(null, tool.instructionLevel === 'strong' ? setup.instructions.strong : setup.instructions.standard, 'Copy instruction') : null,
@@ -397,7 +409,7 @@ async function renderMemories() {
   let t;
   q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(load, 300); });
   proj.addEventListener('change', load);
-  $app.replaceChildren(
+  show($app, 
     h('div.spread', h('h1', 'Memories'), h('button.btn.primary', { onclick: () => editLesson(null, load) }, 'Add a lesson')),
     h('div.row', h('div', { style: 'flex:2 1 280px' }, q), h('div', { style: 'flex:1 1 180px' }, proj)),
     list,
@@ -413,7 +425,7 @@ async function renderMemories() {
 async function renderProject(id) {
   const { projects } = await api('/projects');
   const p = projects.find((x) => x.id === id);
-  if (!p) return $app.replaceChildren(h('div.empty', 'Project not found.'));
+  if (!p) return show($app, h('div.empty', 'Project not found.'));
   const [{ lessons }, { rules }, { runs }] = await Promise.all([api(`/lessons?project=${id}`), api(`/rules?project=${id}`), api('/imports')]);
   const reload = () => renderProject(id);
   const connected = new Set(me.integrations);
@@ -425,7 +437,7 @@ async function renderProject(id) {
       catch (err) { showError(err); e.target.disabled = false; e.target.textContent = label; }
     } }, label);
 
-  $app.replaceChildren(
+  show($app, 
     h('div.spread',
       h('div.stack', { style: 'gap:6px' }, h('a.small', { href: '#/' }, 'All projects'), h('h1', p.name), p.description ? h('p.muted', p.description) : null),
       h('div.row', h('button.btn', { onclick: () => editProject(p, reload) }, 'Settings'), h('button.btn.primary', { onclick: () => contextPack(p) }, 'Copy context pack'))),
@@ -504,7 +516,7 @@ async function renderRules() {
   const rule = h('input', { type: 'text', placeholder: 'e.g. Always ask before changing the database' });
   const reason = h('input', { type: 'text', placeholder: 'Why (optional)' });
   const proj = h('select', h('option', { value: '' }, 'All projects'), projects.map((p) => h('option', { value: p.id }, p.name)));
-  $app.replaceChildren(
+  show($app, 
     h('h1', 'Rules'),
     h('p.lead', 'Standing rules every connected AI tool sees at the start of a task.'),
     h('div.card.soft', h('label', 'New rule', rule), h('div.row', h('div', { style: 'flex:2 1 220px' }, reason), h('div', { style: 'flex:1 1 160px' }, proj)),
@@ -534,7 +546,7 @@ async function renderSetup() {
     const t = setup.tools.find((x) => x.id === current);
     const fresh = newKeys[t.id];
     const keyText = fresh ? (t.usesUrlKey ? fresh.mcp_url_with_key : fresh.key) : null;
-    panel.replaceChildren(
+    show(panel, 
       h('div.card', h('h3', `1. Create a key for ${t.name}`),
         fresh
           ? h('div.stack', h('p.small', h('b', 'Copy this now. '), 'For your safety it will not be shown again.'), copyBox(t.usesUrlKey ? 'Connector address (contains your key)' : 'Your key', keyText))
@@ -548,7 +560,7 @@ async function renderSetup() {
   };
   draw();
 
-  $app.replaceChildren(
+  show($app, 
     h('h1', 'Setup'),
     h('p.lead', 'Connect each AI tool once. About five minutes in total.'),
     h('div.card.soft', h('b', 'Your DejaFixed address'), h('div.code', setup.mcp_url)),
@@ -578,7 +590,7 @@ async function renderIntegrations() {
   const connected = new Set(me.integrations);
   if (location.hash.includes('lovable=connected')) toast('Lovable connected');
   if (location.hash.includes('lovable=failed')) toast('Lovable sign-in did not finish. Please try again.');
-  $app.replaceChildren(
+  show($app, 
     h('h1', 'Integrations'),
     h('p.lead', 'Let DejaFixed read your history so memory fills itself.'),
     ...INTEGRATIONS.map((i) => {
@@ -619,7 +631,7 @@ async function renderAccount() {
     try { const { url } = await api('/billing/checkout', { method: 'POST', body: { price } }); location.href = url; } catch (err) { showError(err); }
   };
 
-  $app.replaceChildren(
+  show($app, 
     h('h1', 'Account'),
     h('div.card', h('p', h('b', 'Signed in as '), me.user.email || ''),
       h('p.small', `Plan: ${plan}. Using ${me.usage.projects} of ${lim(me.limits.projects)} projects, ${me.usage.tools} of ${lim(me.limits.tools)} tools, ${me.usage.memories} of ${lim(me.limits.memories)} memories.`),

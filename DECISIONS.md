@@ -136,3 +136,12 @@ Newest pieces are at the bottom of each section.
 - **Payment trouble:** `past_due` keeps the paid plan while Stripe retries the card; `canceled`/`unpaid` drops the account back to Free. Nothing is deleted when downgrading; over-limit memories stay readable, new ones are blocked until they upgrade or tidy up.
 - **Renewal date** is read from the subscription item (`current_period_end`), where Stripe's current API version keeps it.
 - **Needs live check** in Stripe test mode: run `npm run stripe:setup` with a test key, add the webhook endpoint `https://<your app>/webhooks/stripe`, and buy each plan with card 4242 4242 4242 4242.
+
+## 12. Demo data
+
+- **One demo account** (fixed id `00000000-0000-4000-8000-00000000d3e0`, email demo@dejafixed.com, Builder plan) with 3 projects (Client Portal on Replit, Postcard App on Lovable, Sermon Notes on Replit), 13 lessons, 4 rules, about 80 check events from Replit, Claude and Lovable, and fix outcomes. The errors are the kind vibe coders actually hit (Supabase redirect URLs, RLS policies, Stripe webhook raw body, iPhone camera/photo issues, Replit secrets after publish).
+- **Every dashboard feature has something to show:** all five alert kinds fire, and the check-rate panel shows one healthy tool (Replit 90%), one that needs a nudge (Claude 67%) and one that rarely checks (Lovable 30%), so "Fix it" can be demonstrated.
+- **Running the seed again resets the demo account** to the same starting point. It deletes and recreates only the demo user; other users are never touched (tested).
+- **`npm run db:seed-demo`** seeds on demand. With `DEMO_MODE=true` the server also creates the demo account on first start, and the sign-in page shows an "Open the demo" button. DEMO_MODE must stay off for real users, because anyone can open the demo account.
+- **Demo keys are display-only** (random, never shown), so nobody can reach the demo account over MCP.
+- **Browser check done** with headless Chrome at iPad (820x1180) and phone (390x844) sizes on every page; no console errors. Screenshots are in `docs/screenshots/`. Fixes made from that check: a stray "null" on the Overview, long alert lists now show the top 4 with "Show N more", and small wording fixes.
