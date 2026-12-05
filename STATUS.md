@@ -7,7 +7,7 @@ Workspace: `/home/user/dejafixed` (Claude's container). A copy without `node_mod
 | # | Piece | State | Tests |
 |---|-------|-------|-------|
 | 1 | Database schema + row-level security | Done | 10 passing (real local Postgres) |
-| 2 | MCP server, all tools, check logging | Not started | |
+| 2 | MCP server, all tools, check logging | Done | 10 passing (real MCP client over HTTP, both protocol eras) |
 | 3 | GitHub importer | Not started | |
 | 4 | Lesson extraction + rule-based fallback | Not started | |
 | 5 | Dashboard (iPad-friendly) | Not started | |
@@ -20,4 +20,4 @@ Workspace: `/home/user/dejafixed` (Claude's container). A copy without `node_mod
 | 12 | Demo data | Not started | |
 | - | README, final STATUS, zip, PDF | Not started | |
 
-Next step: piece 2, MCP server.
+Next step: piece 3, GitHub importer.

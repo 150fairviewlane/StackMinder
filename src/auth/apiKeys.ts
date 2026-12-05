@@ -1,0 +1,50 @@
+import crypto from 'node:crypto';
+import type { Db, Tx } from '../db.js';
+import { limitsFor, PlanLimitError } from '../plans.js';
+
+export interface KeyOwner {
+  userId: string;
+  keyId: string;
+  tool: string;
+}
+
+export function hashKey(key: string): string {
+  return crypto.createHash('sha256').update(key).digest('hex');
+}
+
+/** Normalize a tool label: "Replit Agent" -> "replit-agent". */
+export function toolSlug(label: string): string {
+  return label.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'unknown';
+}
+
+/**
+ * Create an access key for one AI tool. Runs as the signed-in user.
+ * Returns the full key; it is never stored and cannot be shown again.
+ */
+export async function createApiKey(tx: Tx, userId: string, label: string): Promise<{ id: string; key: string }> {
+  const plan = (await tx.query('select plan from profiles where id = $1', [userId])).rows[0]?.plan;
+  const active = (await tx.query('select count(*)::int as n from api_keys where revoked_at is null')).rows[0].n;
+  const limit = limitsFor(plan).tools;
+  if (active >= limit) {
+    throw new PlanLimitError(`Your plan connects up to ${limit} tools. Remove a key or upgrade to add more.`);
+  }
+  const key = 'dfx_' + crypto.randomBytes(24).toString('base64url');
+  const r = await tx.query(
+    `insert into api_keys (user_id, label, key_prefix, key_hash) values ($1, $2, $3, $4) returning id`,
+    [userId, label.slice(0, 60), key.slice(0, 10), hashKey(key)],
+  );
+  return { id: r.rows[0].id, key };
+}
+
+/** Look up who owns a key. Server-side only (runs with server privileges). */
+export async function resolveApiKey(db: Db, key: string | undefined | null): Promise<KeyOwner | null> {
+  if (!key || !key.startsWith('dfx_') || key.length > 100) return null;
+  const r = await db.query(
+    `update api_keys set last_used_at = now()
+      where key_hash = $1 and revoked_at is null
+      returning id, user_id, label`,
+    [hashKey(key)],
+  );
+  const row = r.rows[0];
+  return row ? { userId: row.user_id, keyId: row.id, tool: toolSlug(row.label) } : null;
+}

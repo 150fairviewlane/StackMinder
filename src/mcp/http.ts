@@ -1,0 +1,57 @@
+// Mounts the MCP server on the Express app.
+//
+// Each AI tool connects with its own personal access key, sent either as
+//   Authorization: Bearer dfx_...        (Replit, Cursor, Claude Code)
+// or inside the URL
+//   https://<app>/mcp/dfx_...             (tools that only accept a URL)
+
+import type { Express, Request, Response } from 'express';
+import { createMcpHandler } from '@modelcontextprotocol/server';
+import { toNodeHandler } from '@modelcontextprotocol/node';
+import { resolveApiKey, toolSlug } from '../auth/apiKeys.js';
+import type { Db } from '../db.js';
+import { buildMcpServer } from './server.js';
+
+interface AuthExtra {
+  userId: string;
+  tool: string;
+}
+
+export function mountMcp(app: Express, db: Db) {
+  const handler = createMcpHandler((reqCtx) => {
+    const extra = reqCtx.authInfo?.extra as AuthExtra | undefined;
+    if (!extra?.userId) throw new Error('unauthenticated MCP request reached the server factory');
+    return buildMcpServer({ db, userId: extra.userId, tool: extra.tool });
+  });
+  const node = toNodeHandler(handler, {
+    onerror: (err) => console.error('[mcp] transport error', err),
+  });
+
+  async function serve(req: Request, res: Response, key: string | undefined) {
+    const owner = await resolveApiKey(db, key).catch(() => null);
+    if (!owner) {
+      res
+        .status(401)
+        .set('WWW-Authenticate', 'Bearer realm="dejafixed"')
+        .json({ error: 'Missing or invalid DejaFixed access key. Create one on the Setup page.' });
+      return;
+    }
+    // A tool may say who it is with ?tool=..., otherwise the key's label is used.
+    const toolOverride = typeof req.query.tool === 'string' ? toolSlug(req.query.tool) : undefined;
+    (req as Request & { auth?: unknown }).auth = {
+      token: 'redacted',
+      clientId: owner.keyId,
+      scopes: ['memory'],
+      extra: { userId: owner.userId, tool: toolOverride ?? owner.tool } satisfies AuthExtra,
+    };
+    await node(req, res, req.body);
+  }
+
+  const bearer = (req: Request) => {
+    const h = req.headers.authorization;
+    return h?.toLowerCase().startsWith('bearer ') ? h.slice(7).trim() : undefined;
+  };
+
+  app.all('/mcp', (req, res) => serve(req, res, bearer(req)));
+  app.all('/mcp/:key', (req, res) => serve(req, res, req.params.key));
+}

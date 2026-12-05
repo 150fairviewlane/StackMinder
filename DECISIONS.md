@@ -22,3 +22,17 @@ Newest pieces are at the bottom of each section.
 - **Lessons store a summary (title, problem, normalized error, fix), never raw logs,** as the brief's cost guardrails require.
 - **Search v1 is Postgres full-text search plus trigram similarity** (`pg_trgm`, which Supabase includes) on the normalized error text. Any word may match (OR, not AND), because real error messages vary in small ways. Results are boosted for the current project and for fixes that held, and demoted when a fix failed more than it worked.
 - **Local tests use a small "Supabase shim"** (`db/local/supabase-shim.sql`) that recreates `auth.users`, `auth.uid()` and the Supabase roles on plain Postgres. It must not be run on Supabase.
+
+## 2. MCP server, tools and check logging
+
+- **Seven tools:** the six in the brief (`save_lesson`, `find_similar_error`, `get_project_context`, `list_rules`, `save_rule`, `mark_fix_outcome`) plus `list_projects`, so an agent can find the right project name instead of creating near-duplicates like "recipe-app" and "Recipe App".
+- **Tool descriptions carry the "when to check" instruction** (start of task, on an error, after a fix), and the server sends the same guidance as MCP server instructions.
+- **Every tool call is logged in `check_events`** with the calling tool (replit, claude...), the moment (task_start / error / after_fix / other) and how many results came back. This feeds the check-rate panel.
+- **Authentication: one personal access key per AI tool** (`dfx_...`), created on the Setup page. The key can go in an `Authorization: Bearer` header or in the URL (`/mcp/dfx_...`), because Claude and ChatGPT custom connectors only take a URL plus OAuth, and OAuth is a bigger job. The key in the URL is a trade-off: treat the URL like a password. A proper OAuth login is listed as follow-up work.
+- **The tool name comes from the key's label** (a key named "Replit" logs as `replit`), optionally overridden with `?tool=` on the URL.
+- **Stateless HTTP.** Each request builds a fresh MCP server instance. Nothing is held in memory between requests, which suits Replit (restarts, autoscale).
+- **Near-duplicate lessons are merged** (same project, error signatures more than 85% similar): `times_seen` goes up and the newest fix is kept.
+- **Projects are matched by name, ignoring case,** and created automatically the first time a lesson is saved for them (within plan limits).
+- **Plan limits:** Free is exactly the brief (1 project, 2 tools, 500 memories). Paid limits were not in the brief, so I chose fair-use caps: Builder and Founding get unlimited projects and tools and 10,000 memories; Pro and Team get 50,000. Easy to change in `src/plans.ts`.
+- **All features are on every plan;** plans differ only by limits. The brief did not say which features are paid-only.
+- **Weak search matches are dropped** (score under 0.02) so agents are not distracted by noise. Up to 3 matches are returned for an error.
