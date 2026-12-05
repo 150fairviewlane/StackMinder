@@ -15,7 +15,9 @@ import { connectedProviders, deleteSecret, getSecret, saveSecret, type Provider 
 import { limitsFor, PlanLimitError } from '../plans.js';
 import { openAlerts, refreshAlerts } from '../alerts/engine.js';
 import { buildDigest } from '../alerts/digest.js';
-import { buildContextPack } from '../packs/contextPack.js';
+import { buildContextPack, packLessons } from '../packs/contextPack.js';
+import { openLessonsPullRequest, renderManagedBlock, TARGET_FILES } from '../packs/pushMode.js';
+import { withService } from '../db.js';
 import { FIX_LADDER, STANDARD_INSTRUCTION, STRONG_INSTRUCTION, toolSetups } from '../setup/instructions.js';
 
 export interface ApiDeps {
@@ -226,6 +228,58 @@ export function apiRouter(deps: ApiDeps): Router {
     if (!project) throw new HttpError(404, 'Project not found.');
     return { markdown: await buildContextPack(tx, project) };
   }));
+
+  // Push mode: open a GitHub pull request that writes lessons into replit.md,
+  // AGENTS.md or CLAUDE.md. The user approves by merging it on GitHub.
+  r.post('/projects/:id/push', async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const { target_file } = z.object({ target_file: z.enum(TARGET_FILES) }).parse(req.body);
+      const data = await withUser(db, userId, async (tx) => {
+        const project = await mem.findProject(tx, uuid.parse(req.params.id));
+        if (!project) throw new HttpError(404, 'Project not found.');
+        if (!project.github_repo) throw new HttpError(400, 'Add the GitHub repository to this project first.');
+        return { project, rules: await mem.listRules(tx, project.id), lessons: await packLessons(tx, project.id, 30) };
+      });
+      if (!data.lessons.length && !data.rules.length) throw new HttpError(400, 'This project has no lessons or rules to push yet.');
+      const token = await getSecret(db, userId, 'github');
+      if (!token) throw new HttpError(400, 'Connect GitHub on the Integrations page first.');
+      const block = renderManagedBlock(data.rules, data.lessons, new Date().toISOString().slice(0, 10));
+      try {
+        const result = await openLessonsPullRequest({
+          token,
+          repo: data.project.github_repo!,
+          targetFile: target_file,
+          block,
+          projectName: data.project.name,
+          lessonCount: data.lessons.length,
+          fetchImpl: deps.fetchImpl,
+        });
+        if (result.unchanged) {
+          res.json({ unchanged: true, message: `${target_file} already has these lessons.` });
+          return;
+        }
+        await withService(db, (tx) =>
+          tx.query(
+            `insert into push_requests (user_id, project_id, repo, target_file, branch, pr_number, pr_url, lesson_count)
+             values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+            [userId, data.project.id, data.project.github_repo, target_file, result.branch, result.prNumber, result.prUrl, data.lessons.length],
+          ),
+        );
+        res.json({ pr_url: result.prUrl, pr_number: result.prNumber });
+      } catch (err) {
+        await withService(db, (tx) =>
+          tx.query(
+            `insert into push_requests (user_id, project_id, repo, target_file, branch, status, error) values ($1, $2, $3, $4, '', 'failed', $5)`,
+            [userId, data.project.id, data.project.github_repo, target_file, (err as Error).message.slice(0, 500)],
+          ),
+        );
+        throw new HttpError(502, `GitHub did not accept the pull request: ${(err as Error).message}`);
+      }
+    } catch (err) {
+      next(err);
+    }
+  });
 
   // --- Rules ---------------------------------------------------------------
   r.get('/rules', asUser(db, async (req, _res, tx) => {

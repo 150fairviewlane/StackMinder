@@ -96,3 +96,13 @@ Newest pieces are at the bottom of each section.
 - **Includes related lessons from other projects** that share a tag with this project (marked "from Budget"), since cross-project memory is the product's point. Fixes that failed more than they worked are never shared across projects.
 - **Size cap of about 12,000 characters** (roughly 3,000 tokens). Lessons are trimmed from the bottom until it fits, so it pastes cleanly into Grok, Gemini or a phone.
 - **Same renderer is reused by push mode** for the section written into replit.md / AGENTS.md.
+
+## 8. Push mode via GitHub pull request
+
+- **Targets: replit.md, AGENTS.md and CLAUDE.md,** chosen per push on the project page. replit.md for Replit Agent, AGENTS.md for Codex/Cursor/most agents, CLAUDE.md for Claude Code.
+- **"User-approved" means a pull request:** DejaFixed creates a branch (`dejafixed/lessons-<date>`), commits the change there and opens a PR. Nothing reaches the main branch until the user merges it on GitHub. The dashboard also asks "Open a pull request...?" before starting.
+- **DejaFixed only owns the block between `<!-- dejafixed:start -->` and `<!-- dejafixed:end -->`.** If the file exists, the rest of it is left byte-for-byte alone; if not, the file is created. Later pushes replace the same block.
+- **No PR when nothing changed** (the "Updated <date>" line is ignored in that check), so repeated pushes do not spam the repo.
+- **Up to 30 lessons per push,** ordered and selected the same way as the context pack.
+- **Every push is recorded** in `push_requests` (PR link, or the error if GitHub refused).
+- **Needs live check** against a real repository: GitHub fine-grained token with Contents and Pull requests write access.

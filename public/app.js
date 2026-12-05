@@ -484,6 +484,7 @@ async function pushMode(p, file) {
   if (!confirm(`Open a pull request on ${p.github_repo} that adds this project's lessons to ${file}? Nothing changes until you merge it on GitHub.`)) return;
   try {
     const r = await api(`/projects/${p.id}/push`, { method: 'POST', body: { target_file: file } });
+    if (r.unchanged) return toast(r.message);
     dialog('Pull request opened', h('p', 'Review and merge it on GitHub: ', h('a', { href: r.pr_url, target: '_blank', rel: 'noopener' }, r.pr_url)), () => []);
   } catch (err) { showError(err); }
 }
