@@ -9,6 +9,8 @@ import { config } from '../config.js';
 export interface SignedInUser {
   id: string;
   email: string | null;
+  /** The shared demo account (DEMO_MODE). */
+  demo?: boolean;
 }
 
 export type TokenVerifier = (token: string) => Promise<SignedInUser | null>;
@@ -51,7 +53,7 @@ export function requireUser(verify: TokenVerifier, opts: { demoMode?: boolean } 
       return;
     }
     if (opts.demoMode && token === 'demo') {
-      req.user = { id: DEMO_USER_ID, email: 'demo@dejafixed.com' };
+      req.user = { id: DEMO_USER_ID, email: 'demo@dejafixed.com', demo: true };
       next();
       return;
     }

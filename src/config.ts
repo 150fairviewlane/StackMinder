@@ -7,6 +7,15 @@ function env(name: string): string | undefined {
 }
 
 export const config = {
+  /** How many proxies sit in front of the app (Replit: 1). */
+  get trustProxy() {
+    const v = env('TRUST_PROXY');
+    return v === undefined ? 1 : /^\d+$/.test(v) ? Number(v) : v === 'true';
+  },
+  /** Supabase's CA certificate (PEM). When set, the database connection is fully verified. */
+  get databaseCaCert() {
+    return env('SUPABASE_DB_CA_CERT')?.replace(/\\n/g, '\n');
+  },
   get port() {
     return Number(env('PORT') ?? 3000);
   },

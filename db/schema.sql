@@ -243,7 +243,7 @@ create table if not exists public.stripe_events (
 
 -- Create a profile row whenever someone signs up through Supabase Auth.
 create or replace function public.handle_new_user() returns trigger
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public, pg_temp as $$
 begin
   insert into public.profiles (id, email, display_name)
   values (new.id, new.email, coalesce(new.raw_user_meta_data ->> 'name', split_part(coalesce(new.email, ''), '@', 1)))
@@ -268,7 +268,7 @@ create trigger lessons_touch before update on public.lessons
 
 -- Keep the "worked / failed" counters on a lesson in step with fix_outcomes.
 create or replace function public.apply_fix_outcome() returns trigger
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public, pg_temp as $$
 begin
   update public.lessons
      set fix_worked_count = fix_worked_count + case when new.worked then 1 else 0 end,
@@ -362,13 +362,13 @@ alter table public.tool_health enable row level security;
 
 -- Is this project owned by the signed-in user (or not set)?
 create or replace function public.owns_project(p uuid) returns boolean
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public, pg_temp as $$
   select p is null or exists (select 1 from public.projects where id = p and user_id = auth.uid())
 $$;
 
 -- Is this lesson owned by the signed-in user?
 create or replace function public.owns_lesson(l uuid) returns boolean
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public, pg_temp as $$
   select l is null or exists (select 1 from public.lessons where id = l and user_id = auth.uid())
 $$;
 

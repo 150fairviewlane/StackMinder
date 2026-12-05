@@ -1,3 +1,11 @@
+/* Fonts are served by DejaFixed itself (no Google Fonts request). */
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 400; font-display: swap; src: url('/vendor/fonts/inter-400.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 500; font-display: swap; src: url('/vendor/fonts/inter-500.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 600; font-display: swap; src: url('/vendor/fonts/inter-600.woff2') format('woff2'); }
+@font-face { font-family: 'Space Grotesk'; font-style: normal; font-weight: 500; font-display: swap; src: url('/vendor/fonts/space-grotesk-500.woff2') format('woff2'); }
+@font-face { font-family: 'Space Grotesk'; font-style: normal; font-weight: 600; font-display: swap; src: url('/vendor/fonts/space-grotesk-600.woff2') format('woff2'); }
+@font-face { font-family: 'Space Grotesk'; font-style: normal; font-weight: 700; font-display: swap; src: url('/vendor/fonts/space-grotesk-700.woff2') format('woff2'); }
+
 :root{
   --ink:#0F172A;--ink2:#334155;--muted:#64748B;--line:#E2E8F0;--soft:#F8FAFC;
   --brand:#4338CA;--brand-ink:#3730A3;--brand-soft:#EEF2FF;
@@ -70,3 +78,4 @@ dialog form,dialog .dlg{padding:22px;display:flex;flex-direction:column;gap:14px
   .rate-row .bar{grid-column:1 / -1;order:3}
   .main{padding-top:20px}
 }
+[hidden] { display: none !important; }

@@ -11,13 +11,14 @@ import { toNodeHandler } from '@modelcontextprotocol/node';
 import { resolveApiKey, toolSlug } from '../auth/apiKeys.js';
 import type { Db } from '../db.js';
 import { buildMcpServer } from './server.js';
+import { LIMITS, RateLimiter, tooMany } from '../security/rateLimit.js';
 
 interface AuthExtra {
   userId: string;
   tool: string;
 }
 
-export function mountMcp(app: Express, db: Db) {
+export function mountMcp(app: Express, db: Db, limiter = new RateLimiter()) {
   const handler = createMcpHandler((reqCtx) => {
     const extra = reqCtx.authInfo?.extra as AuthExtra | undefined;
     if (!extra?.userId) throw new Error('unauthenticated MCP request reached the server factory');
@@ -28,14 +29,20 @@ export function mountMcp(app: Express, db: Db) {
   });
 
   async function serve(req: Request, res: Response, key: string | undefined) {
+    const ip = req.ip ?? 'unknown';
     const owner = await resolveApiKey(db, key).catch(() => null);
     if (!owner) {
+      // Count failed keys per address, so keys cannot be guessed.
+      const wait = limiter.hit(`mcp-auth-fail:${ip}`, LIMITS.mcpAuthFailuresPerIp);
+      if (wait) return tooMany(res, wait, 'Too many attempts with an invalid key. Please wait a minute.');
       res
         .status(401)
         .set('WWW-Authenticate', 'Bearer realm="dejafixed"')
         .json({ error: 'Missing or invalid DejaFixed access key. Create one on the Setup page.' });
       return;
     }
+    const wait = limiter.hit(`mcp-key:${owner.keyId}`, LIMITS.mcpPerKey);
+    if (wait) return tooMany(res, wait, 'This key is making too many DejaFixed calls. Please slow down.');
     // A tool may say who it is with ?tool=..., otherwise the key's label is used.
     const toolOverride = typeof req.query.tool === 'string' ? toolSlug(req.query.tool) : undefined;
     (req as Request & { auth?: unknown }).auth = {

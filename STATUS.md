@@ -47,3 +47,22 @@ These were built from each service's official docs and tested with simulated res
 ## How to resume or re-run the tests
 
 Copy the project, run `npm install`, start a local Postgres, then `npm test`. Tests create their own database `dejafixed_test`.
+
+---
+
+# Run 2 (overnight Dec 5): harden Phase 1, then Phase 2
+
+Dave asked for a second long unattended run. Order, one piece at a time, each tested before the next:
+
+| # | Piece | State |
+|---|-------|-------|
+| A1 | Security review and fixes | Done (9 new tests; 91 passing in total) |
+| A2 | End-to-end tests | Not started |
+| A3 | Connection guides: Cursor, Claude, ChatGPT | Not started |
+| A4 | Onboarding polish | Not started |
+| B1 | Semantic search with pgvector | Not started |
+| B2 | Team workspaces | Not started |
+| B3 | Pro features and pricing extras | Not started |
+| - | Refresh STATUS, DECISIONS, README, zip, PDF | Not started |
+
+Resume rule: start at the first row that is not Done. Same rules as run 1: test offline, mark live checks, never push.

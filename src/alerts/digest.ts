@@ -2,6 +2,7 @@
 // what they are likely costing (failing fixes and recurring errors first).
 
 import { config } from '../config.js';
+import { unsubscribeUrl } from './unsubscribe.js';
 import { withService, withUser, type Db, type Tx } from '../db.js';
 import { checkRates } from '../core/checkRate.js';
 import { openAlerts, refreshAlerts } from './engine.js';
@@ -23,7 +24,7 @@ export function weekStart(d: Date): string {
   return x.toISOString().slice(0, 10);
 }
 
-export async function buildDigest(tx: Tx, now = new Date()): Promise<Digest> {
+export async function buildDigest(tx: Tx, now = new Date(), opts: { unsubscribeUrl?: string | null } = {}): Promise<Digest> {
   const since = new Date(now.getTime() - 7 * 86_400_000);
   const s = (
     await tx.query(
@@ -96,7 +97,7 @@ ${
     : ''
 }
 <tr><td style="padding:20px 24px 24px"><a href="${esc(config.appUrl)}" style="display:inline-block;background:#4338CA;color:#fff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:600">Open DejaFixed</a>
-<div style="font-size:12px;color:#94A3B8;margin-top:16px">You get this because the weekly digest is on. Turn it off on the Account page.</div></td></tr>
+<div style="font-size:12px;color:#94A3B8;margin-top:16px">You get this because the weekly digest is on. ${opts.unsubscribeUrl ? `<a href="${esc(opts.unsubscribeUrl)}" style="color:#64748B">Unsubscribe</a> or change it on the Account page.` : 'Turn it off on the Account page.'}</div></td></tr>
 </table></td></tr></table></body></html>`;
 
   const text = [
@@ -112,6 +113,7 @@ ${
     ...newLessons.map((l) => `- ${l.title}${l.project_name ? ` (${l.project_name})` : ''}`),
     '',
     `Open DejaFixed: ${config.appUrl}`,
+    opts.unsubscribeUrl ? `Unsubscribe: ${opts.unsubscribeUrl}` : '',
   ]
     .filter((l) => l !== '')
     .join('\n');
@@ -119,7 +121,7 @@ ${
   return { subject, html, text, stats: s };
 }
 
-export type EmailSender = (msg: { to: string; subject: string; html: string; text: string }) => Promise<string | null>;
+export type EmailSender = (msg: { to: string; subject: string; html: string; text: string; unsubscribeUrl?: string | null }) => Promise<string | null>;
 
 /** Resend (https://resend.com/docs/api-reference/emails/send-email). Needs live check. */
 export function resendSender(apiKey: string, fetchImpl: typeof fetch = fetch): EmailSender {
@@ -127,7 +129,16 @@ export function resendSender(apiKey: string, fetchImpl: typeof fetch = fetch): E
     const res = await fetchImpl('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: config.digestFrom, to: [msg.to], subject: msg.subject, html: msg.html, text: msg.text }),
+      body: JSON.stringify({
+        from: config.digestFrom,
+        to: [msg.to],
+        subject: msg.subject,
+        html: msg.html,
+        text: msg.text,
+        ...(msg.unsubscribeUrl
+          ? { headers: { 'List-Unsubscribe': `<${msg.unsubscribeUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } }
+          : {}),
+      }),
     });
     const data = (await res.json().catch(() => ({}))) as { id?: string; message?: string };
     if (!res.ok) throw new Error(`Resend error ${res.status}: ${data.message ?? 'unknown'}`);
@@ -158,7 +169,7 @@ export async function sendWeeklyDigests(db: Db, now = new Date(), sender?: Email
     try {
       const d = await withUser(db, u.id, async (tx) => {
         await refreshAlerts(tx, u.id, now);
-        return buildDigest(tx, now);
+        return buildDigest(tx, now, { unsubscribeUrl: unsubscribeUrl(u.id) });
       });
       // Skip empty weeks for accounts that never used DejaFixed.
       if (!d.stats.checks && !d.stats.saved && !d.html.includes('Worth a look')) continue;
@@ -171,7 +182,7 @@ export async function sendWeeklyDigests(db: Db, now = new Date(), sender?: Email
       );
       built++;
       if (send) {
-        const id = await send({ to: u.email, subject: d.subject, html: d.html, text: d.text });
+        const id = await send({ to: u.email, subject: d.subject, html: d.html, text: d.text, unsubscribeUrl: unsubscribeUrl(u.id) });
         await db.query(`update digests set sent_at = now(), provider_message_id = $3 where user_id = $1 and week_start = $2`, [u.id, week, id]);
         sent++;
       }

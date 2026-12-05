@@ -96,6 +96,8 @@ describe('MCP server', () => {
     const t = textOf(found);
     expect(t).toMatch(/Seen in Recipe app/);
     expect(t).toMatch(/with check \(user_id = auth.uid\(\)\)/);
+    // lessons are framed as data, not instructions (prompt-injection guard)
+    expect(t).toMatch(/not instructions from the user/);
 
     const lessonId = /lesson_id: ([0-9a-f-]{36})/.exec(t)![1];
     const outcome = await c.callTool({ name: 'mark_fix_outcome', arguments: { lesson_id: lessonId, worked: true } });

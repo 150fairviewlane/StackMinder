@@ -21,7 +21,10 @@ export function createPool(connectionString = config.databaseUrl): Db {
   return new pg.Pool({
     connectionString,
     max: 10,
-    ssl: local ? undefined : { rejectUnauthorized: false },
+    // Supabase's pooler uses its own certificate authority. With
+    // SUPABASE_DB_CA_CERT set the connection is fully verified; without it the
+    // link is still encrypted but the server certificate is not checked.
+    ssl: local ? undefined : config.databaseCaCert ? { ca: config.databaseCaCert, rejectUnauthorized: true } : { rejectUnauthorized: false },
   });
 }
 

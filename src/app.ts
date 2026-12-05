@@ -12,6 +12,10 @@ import { finishLovableOAuth, verifyOAuthState } from './integrations/lovable.js'
 import type { Client } from '@modelcontextprotocol/client';
 import type Stripe from 'stripe';
 import { handleStripeEvent, stripeClient } from './billing/stripe.js';
+import { LIMITS, RateLimiter, limitBy } from './security/rateLimit.js';
+import { securityHeaders } from './security/headers.js';
+import { demoGuard } from './api/demoGuard.js';
+import { mountUnsubscribe } from './alerts/unsubscribe.js';
 
 export interface AppDeps {
   db: Db;
@@ -25,6 +29,8 @@ export interface AppDeps {
   lovableClient?: (userId: string) => Promise<Client>;
   /** Stripe client (tests pass one; null turns payments off). */
   stripe?: Stripe | null;
+  /** Rate limiter (tests pass one with their own clock). */
+  limiter?: RateLimiter;
 }
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -34,28 +40,28 @@ const require = createRequire(import.meta.url);
 export function createApp(deps: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', true);
+  // Replit puts one proxy in front of the app; trust only that one, so
+  // visitors cannot fake their IP address with X-Forwarded-For.
+  app.set('trust proxy', config.trustProxy);
+  const limiter = deps.limiter ?? new RateLimiter();
+  const ip = (req: express.Request) => req.ip ?? 'unknown';
 
-  app.use((_req, res, next) => {
-    res.set('X-Content-Type-Options', 'nosniff');
-    res.set('Referrer-Policy', 'no-referrer');
-    next();
-  });
+  app.use(securityHeaders());
 
   app.get('/health', (_req, res) => {
     res.json({ ok: true, service: 'dejafixed' });
   });
 
   // MCP endpoint for AI tools.
-  app.use('/mcp', express.json({ limit: '1mb' }));
-  mountMcp(app, deps.db);
+  app.use('/mcp', limitBy(limiter, 'mcp-ip', LIMITS.mcpPerIp, ip), express.json({ limit: '1mb' }));
+  mountMcp(app, deps.db, limiter);
 
   // Scheduled jobs (alerts, weekly digest) for an external scheduler.
-  app.use('/internal', express.json());
+  app.use('/internal', limitBy(limiter, 'public-ip', LIMITS.publicPerIp, ip), express.json({ limit: '10kb' }));
   mountCron(app, deps.db);
 
   // Stripe webhook: needs the raw body to verify Stripe's signature.
-  app.post('/webhooks/stripe', express.raw({ type: '*/*', limit: '1mb' }), async (req, res) => {
+  app.post('/webhooks/stripe', limitBy(limiter, 'webhook-ip', { max: 300 }, ip), express.raw({ type: '*/*', limit: '1mb' }), async (req, res) => {
     const stripe = deps.stripe !== undefined ? deps.stripe : stripeClient();
     const secret = config.stripeWebhookSecret;
     if (!stripe || !secret) {
@@ -77,8 +83,12 @@ export function createApp(deps: AppDeps): Express {
     }
   });
 
+  // Weekly digest unsubscribe links.
+  app.use('/unsubscribe', limitBy(limiter, 'public-ip', LIMITS.publicPerIp, ip));
+  mountUnsubscribe(app, deps.db);
+
   // Lovable sends the browser back here after the user approves DejaFixed.
-  app.get('/oauth/lovable/callback', async (req, res) => {
+  app.get('/oauth/lovable/callback', limitBy(limiter, 'public-ip', LIMITS.publicPerIp, ip), async (req, res) => {
     const code = typeof req.query.code === 'string' ? req.query.code : '';
     const state = typeof req.query.state === 'string' ? req.query.state : '';
     const iss = typeof req.query.iss === 'string' ? req.query.iss : undefined;
@@ -106,8 +116,13 @@ export function createApp(deps: AppDeps): Express {
   // Signed-in JSON API for the dashboard.
   app.use(
     '/api',
+    limitBy(limiter, 'api-ip', LIMITS.apiPerIp, ip),
     express.json({ limit: '1mb' }),
     requireUser(deps.verifyToken ?? supabaseVerifier(), { demoMode: deps.demoMode }),
+    limitBy(limiter, 'api-user', LIMITS.apiPerUser, (req) => req.user?.id),
+    limitBy(limiter, 'heavy-user', LIMITS.heavyPerUser, (req) =>
+      req.method === 'POST' && /^\/projects\/[^/]+\/(import|push)/.test(req.path) ? req.user?.id : undefined),
+    demoGuard,
     apiRouter({ db: deps.db, fetchImpl: deps.fetchImpl, lovableClient: deps.lovableClient, stripe: deps.stripe }),
     apiErrorHandler,
   );
@@ -116,8 +131,23 @@ export function createApp(deps: AppDeps): Express {
   app.get('/vendor/supabase.js', (_req, res) => {
     res.sendFile(require.resolve('@supabase/supabase-js/dist/umd/supabase.js'));
   });
+  // Fonts are served from this app, so visitors' browsers never contact Google.
+  const FONTS: Record<string, string> = {
+    'inter-400.woff2': '@fontsource/inter/files/inter-latin-400-normal.woff2',
+    'inter-500.woff2': '@fontsource/inter/files/inter-latin-500-normal.woff2',
+    'inter-600.woff2': '@fontsource/inter/files/inter-latin-600-normal.woff2',
+    'space-grotesk-500.woff2': '@fontsource/space-grotesk/files/space-grotesk-latin-500-normal.woff2',
+    'space-grotesk-600.woff2': '@fontsource/space-grotesk/files/space-grotesk-latin-600-normal.woff2',
+    'space-grotesk-700.woff2': '@fontsource/space-grotesk/files/space-grotesk-latin-700-normal.woff2',
+  };
+  app.get('/vendor/fonts/:file', (req, res) => {
+    const f = FONTS[String(req.params.file)];
+    if (!f) return void res.status(404).end();
+    res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    res.sendFile(require.resolve(f));
+  });
   app.use(express.static(PUBLIC_DIR, { extensions: ['html'], maxAge: '5m' }));
-  app.get(/^\/(?!api|mcp|vendor|internal|oauth|webhooks).*/, (_req, res) => res.sendFile(path.join(PUBLIC_DIR, 'index.html')));
+  app.get(/^\/(?!api|mcp|vendor|internal|oauth|webhooks|unsubscribe).*/, (_req, res) => res.sendFile(path.join(PUBLIC_DIR, 'index.html')));
 
   return app;
 }

@@ -120,7 +120,10 @@ export async function startLovableOAuth(db: Db, userId: string, fetchFn?: typeof
 /** Check the "state" Lovable sends back and return whose sign-in it is. */
 export async function verifyOAuthState(db: Db, state: string): Promise<string | null> {
   const [userId, nonce, sig] = state.split('.');
-  if (!userId || !nonce || !sig || sign(`${userId}.${nonce}`) !== sig) return null;
+  if (!userId || !nonce || !sig) return null;
+  const expected = Buffer.from(sign(`${userId}.${nonce}`));
+  const given = Buffer.from(sig);
+  if (expected.length !== given.length || !crypto.timingSafeEqual(expected, given)) return null;
   const stored = await load(db, userId);
   return stored.nonce === nonce ? userId : null;
 }

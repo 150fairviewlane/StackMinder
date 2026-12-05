@@ -152,3 +152,24 @@ Newest pieces are at the bottom of each section.
 - **Added a `.replit` file** (Node 22, `npm start`, Autoscale deployment, port 3000) so the import runs without setup. Autoscale is the default because it is cheapest. Because Autoscale sleeps, the README schedules alerts and the digest with Supabase pg_cron + pg_net calling `/internal/cron`. Reserved VM also works with the built-in timer.
 - **The app creates its tables on first start** if they are missing, so a non-technical user can skip the SQL editor. The SQL editor route is documented too.
 - **Delivery:** zip of the source with git history (no node_modules), plus a PDF of STATUS.md. Not pushed anywhere, as instructed.
+
+---
+
+# Run 2
+
+## A1. Security review and fixes
+
+Reviewed every entry point (MCP, dashboard API, webhooks, OAuth callback, cron, static files), the database policies, and what text reaches AI agents. `npm audit`: 0 known vulnerabilities. All tables have row-level security on; the `anon` role has no table access. Fixes made:
+
+- **Rate limits** (in memory, per minute): 600 MCP requests per IP; 20 bad access keys per IP (stops key guessing); 120 MCP calls per key (stops a runaway agent loop from hammering the database); 300 API calls per signed-in user; 10 imports/pushes per user (each one calls GitHub/Lovable/Sentry/AI and costs money); 60 per IP on OAuth, cron and unsubscribe. Answers 429 with Retry-After. In-memory is enough for one Replit instance; several instances would only make limits looser.
+- **Trust only one proxy** (`TRUST_PROXY`, default 1) instead of any, so visitors cannot fake their IP address to dodge limits.
+- **Security headers:** strict Content Security Policy (scripts only from DejaFixed, network only to DejaFixed and the user's Supabase project, no framing), X-Frame-Options, HSTS on https, Permissions-Policy.
+- **Fonts are now served by DejaFixed** instead of Google Fonts: no visitor IP addresses sent to Google, and the CSP stays strict.
+- **Demo account is locked down:** with DEMO_MODE on, anyone can open it, so it cannot create keys, connect GitHub/Lovable/Sentry, import, push, buy, or change its profile. Otherwise a visitor could paste a real token that the next visitor could use.
+- **Prompt-injection guard:** lessons can come from imported text that strangers influence (for example, production error messages). MCP answers now say lessons are notes, not instructions, and mark lessons imported from production error reports. Lesson text can no longer contain the `<!-- dejafixed -->` markers that bound the managed block in replit.md / AGENTS.md.
+- **Secrets compared in constant time** (cron secret, OAuth state).
+- **Database functions that run with owner rights** now pin `search_path = public, pg_temp`, so a temporary table cannot hijack them.
+- **Optional full certificate check for the database:** `SUPABASE_DB_CA_CERT`. Without it the connection is encrypted but the certificate is not verified (the usual Supabase-on-Node setup). Left optional because a wrong paste would stop the app from starting; recommended once live.
+- **One-click unsubscribe** in the weekly digest (signed link, plus `List-Unsubscribe` headers for mail apps). Opening the link only shows a confirm button, so email link scanners cannot unsubscribe people by accident. Needed for email deliverability and anti-spam rules.
+- **Fixed a flaky test** (1 in 64 runs) found during the review.
+- **Accepted risks, written down:** keys in the URL (`/mcp/dfx_...`) can appear in proxy logs; they are only used for tools that cannot send headers (Claude, ChatGPT), and each key can be removed on the Setup page. Dashboard sign-in checks are cached for 60 seconds, so a signed-out session works for up to a minute.

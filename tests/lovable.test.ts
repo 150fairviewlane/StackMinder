@@ -127,7 +127,9 @@ describe('Lovable connection and routes', () => {
     const p = new DbOAuthProvider(db, u);
     const state = await p.state();
     expect(await verifyOAuthState(db, state)).toBe(u);
-    expect(await verifyOAuthState(db, state.replace(/.$/, 'x'))).toBeNull();
+    // change the last character of the signature (to something it is not already)
+    const tampered = state.slice(0, -1) + (state.endsWith('x') ? 'y' : 'x');
+    expect(await verifyOAuthState(db, tampered)).toBeNull();
     expect(await verifyOAuthState(db, `${u}.forged.sig`)).toBeNull();
     await p.saveTokens({ access_token: 'secret-access', token_type: 'Bearer', refresh_token: 'r' });
     expect((await p.tokens())?.access_token).toBe('secret-access');

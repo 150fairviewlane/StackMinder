@@ -7,6 +7,7 @@
 //    "Authorization: Bearer <CRON_SECRET>" from a Replit Scheduled
 //    Deployment or any cron service (works with autoscale, which sleeps).
 
+import crypto from 'node:crypto';
 import type { Express } from 'express';
 import { config } from './config.js';
 import { withUser, type Db } from './db.js';
@@ -26,10 +27,17 @@ export async function runAlertsForAll(db: Db, now = new Date()) {
   return { users: users.length, added };
 }
 
+/** Compare secrets in constant time, so timing does not leak them. */
+export function sameSecret(given: string, expected: string): boolean {
+  const a = crypto.createHash('sha256').update(given).digest();
+  const b = crypto.createHash('sha256').update(expected).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
 export function mountCron(app: Express, db: Db) {
   app.post('/internal/cron', async (req, res) => {
     const secret = config.cronSecret;
-    if (!secret || req.headers.authorization !== `Bearer ${secret}`) {
+    if (!secret || !sameSecret(req.headers.authorization ?? '', `Bearer ${secret}`)) {
       res.status(401).json({ error: 'unauthorized' });
       return;
     }

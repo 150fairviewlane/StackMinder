@@ -13,7 +13,9 @@ export interface PackOptions {
 }
 
 const oneLine = (s: string, max = 400) => {
-  const t = s.replace(/\s+/g, ' ').trim();
+  // HTML comments are removed so lesson text can never close or fake
+  // DejaFixed's managed block markers in replit.md / AGENTS.md.
+  const t = s.replace(/<!--|-->/g, '').replace(/\s+/g, ' ').trim();
   return t.length > max ? t.slice(0, max - 3) + '...' : t;
 };
 
