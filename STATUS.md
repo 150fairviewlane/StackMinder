@@ -1,0 +1,23 @@
+# DejaFixed build status
+
+Resume point for the unattended Phase 1 build. Update after every finished piece.
+
+Workspace: `/home/user/dejafixed` (Claude's container). A copy without `node_modules` is synced to the project files folder `dejafixed/` after each piece. To resume in a fresh container: copy that folder, run `npm install`, start a local Postgres, run `npm test`.
+
+| # | Piece | State | Tests |
+|---|-------|-------|-------|
+| 1 | Database schema + row-level security | Done | 10 passing (real local Postgres) |
+| 2 | MCP server, all tools, check logging | Not started | |
+| 3 | GitHub importer | Not started | |
+| 4 | Lesson extraction + rule-based fallback | Not started | |
+| 5 | Dashboard (iPad-friendly) | Not started | |
+| 6 | Alerts engine + weekly digest | Not started | |
+| 7 | Context pack | Not started | |
+| 8 | Push mode via GitHub PR | Not started | |
+| 9 | Lovable importer | Not started | |
+| 10 | Sentry importer | Not started | |
+| 11 | Stripe Checkout | Not started | |
+| 12 | Demo data | Not started | |
+| - | README, final STATUS, zip, PDF | Not started | |
+
+Next step: piece 2, MCP server.
