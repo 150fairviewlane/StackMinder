@@ -15,6 +15,7 @@ import { connectedProviders, deleteSecret, getSecret, saveSecret, type Provider 
 import { limitsFor, PlanLimitError } from '../plans.js';
 import { openAlerts, refreshAlerts } from '../alerts/engine.js';
 import { buildDigest } from '../alerts/digest.js';
+import { buildContextPack } from '../packs/contextPack.js';
 import { FIX_LADDER, STANDARD_INSTRUCTION, STRONG_INSTRUCTION, toolSetups } from '../setup/instructions.js';
 
 export interface ApiDeps {
@@ -218,6 +219,12 @@ export function apiRouter(deps: ApiDeps): Router {
   r.get('/search', asUser(db, async (req, _res, tx) => {
     const q = z.object({ q: z.string().trim().min(1).max(2000), project: uuid.optional() }).parse(req.query);
     return { results: await mem.findSimilar(tx, q.q, { projectId: q.project, limit: 10 }) };
+  }));
+
+  r.get('/projects/:id/context-pack', asUser(db, async (req, _res, tx) => {
+    const project = await mem.findProject(tx, uuid.parse(req.params.id));
+    if (!project) throw new HttpError(404, 'Project not found.');
+    return { markdown: await buildContextPack(tx, project) };
   }));
 
   // --- Rules ---------------------------------------------------------------

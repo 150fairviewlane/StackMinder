@@ -88,3 +88,11 @@ Newest pieces are at the bottom of each section.
 - **Weekly digest goes out on Mondays from 13:00 UTC** (8 AM Eastern in winter, 9 AM in summer), at most once per user per week, only if the user opted in and had any activity or alerts. Built as a table-based HTML email (works in Gmail and Apple Mail) plus a plain-text version. All lesson text is escaped.
 - **Email provider: Resend** (one HTTP call, simple API key, free tier). Without `RESEND_API_KEY`, digests are still built and stored (an outbox) and can be previewed from the Account page. **Needs live check** with a real Resend key and a verified sending domain.
 - **Scheduling:** an in-process hourly timer (for always-on deployments), plus `POST /internal/cron?task=alerts|digest` protected by `CRON_SECRET` for Replit Scheduled Deployments or any cron service, because autoscale deployments sleep and timers do not fire.
+
+## 7. Context pack
+
+- **Markdown, because every chat box renders or tolerates it.** Sections: project rules (including "all projects" rules), known problems with the fixes that worked, and two lines on how to use it.
+- **Best lessons first:** fixes that held (weighted 3x), then how often a problem was seen, then recency. Lessons with no fix are left out.
+- **Includes related lessons from other projects** that share a tag with this project (marked "from Budget"), since cross-project memory is the product's point. Fixes that failed more than they worked are never shared across projects.
+- **Size cap of about 12,000 characters** (roughly 3,000 tokens). Lessons are trimmed from the bottom until it fits, so it pastes cleanly into Grok, Gemini or a phone.
+- **Same renderer is reused by push mode** for the section written into replit.md / AGENTS.md.
