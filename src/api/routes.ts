@@ -3,7 +3,10 @@
 
 import express, { type NextFunction, type Request, type Response, type Router } from 'express';
 import { z } from 'zod';
+import type { Client } from '@modelcontextprotocol/client';
 import { createApiKey } from '../auth/apiKeys.js';
+import { connectLovable, startLovableOAuth } from '../integrations/lovable.js';
+import { fetchLovableHistory, pushLovableKnowledge } from '../importers/lovable.js';
 import { config } from '../config.js';
 import { withUser, type Db, type Tx } from '../db.js';
 import * as mem from '../core/memory.js';
@@ -23,6 +26,8 @@ import { FIX_LADDER, STANDARD_INSTRUCTION, STRONG_INSTRUCTION, toolSetups } from
 export interface ApiDeps {
   db: Db;
   fetchImpl?: typeof fetch;
+  /** Opens an MCP client to Lovable for a user (tests pass a fake). */
+  lovableClient?: (userId: string) => Promise<Client>;
 }
 
 type Handler = (req: Request, res: Response, tx: Tx, userId: string) => Promise<unknown>;
@@ -366,6 +371,72 @@ export function apiRouter(deps: ApiDeps): Router {
     const d = await buildDigest(tx);
     return { subject: d.subject, html: d.html, text: d.text };
   }));
+
+  // --- Lovable (OAuth sign-in to Lovable's MCP server) ---------------------
+  const lovable = (userId: string) => (deps.lovableClient ? deps.lovableClient(userId) : connectLovable(db, userId, deps.fetchImpl));
+
+  r.post('/integrations/lovable/oauth/start', async (req, res, next) => {
+    try {
+      const url = await startLovableOAuth(db, req.user!.id, deps.fetchImpl);
+      res.json(url ? { url } : { connected: true });
+    } catch (err) {
+      next(new HttpError(502, `Could not reach Lovable sign-in: ${(err as Error).message}`));
+    }
+  });
+
+  async function lovableProject(userId: string, id: string) {
+    const project = await withUser(db, userId, (tx) => mem.findProject(tx, uuid.parse(id)));
+    if (!project) throw new HttpError(404, 'Project not found.');
+    if (!project.lovable_project_id) throw new HttpError(400, 'Add the Lovable project id to this project first.');
+    if (!(await getSecret(db, userId, 'lovable'))) throw new HttpError(400, 'Connect Lovable on the Integrations page first.');
+    return project;
+  }
+
+  r.post('/projects/:id/import/lovable', async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const project = await lovableProject(userId, String(req.params.id));
+      const run = runImport({
+        db,
+        userId,
+        projectId: project.id,
+        source: 'lovable',
+        fetchItems: async () => {
+          const client = await lovable(userId);
+          try {
+            return await fetchLovableHistory({ client, projectId: project.lovable_project_id! });
+          } finally {
+            await client.close().catch(() => {});
+          }
+        },
+      });
+      run.catch((err) => console.warn('[import] lovable import failed:', err.message));
+      if (req.query.wait === '1') res.json(await run);
+      else res.status(202).json({ started: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  r.post('/projects/:id/push-lovable', async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const project = await lovableProject(userId, String(req.params.id));
+      const { rules, lessons } = await withUser(db, userId, async (tx) => ({
+        rules: await mem.listRules(tx, project.id),
+        lessons: await packLessons(tx, project.id, 20),
+      }));
+      const block = renderManagedBlock(rules, lessons, new Date().toISOString().slice(0, 10));
+      const client = await lovable(userId);
+      try {
+        res.json(await pushLovableKnowledge(client, project.lovable_project_id!, block));
+      } finally {
+        await client.close().catch(() => {});
+      }
+    } catch (err) {
+      next(err instanceof HttpError ? err : new HttpError(502, `Lovable did not accept the update: ${(err as Error).message}`));
+    }
+  });
 
   // --- Imports -------------------------------------------------------------
   r.get('/imports', asUser(db, async (_req, _res, tx) => ({

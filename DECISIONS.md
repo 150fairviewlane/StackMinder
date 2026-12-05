@@ -106,3 +106,13 @@ Newest pieces are at the bottom of each section.
 - **Up to 30 lessons per push,** ordered and selected the same way as the context pack.
 - **Every push is recorded** in `push_requests` (PR link, or the error if GitHub refused).
 - **Needs live check** against a real repository: GitHub fine-grained token with Contents and Pull requests write access.
+
+## 9. Lovable importer (and Lovable knowledge push)
+
+- **Uses Lovable's official MCP server (`https://mcp.lovable.dev`),** as the brief planned, with its documented tools `list_messages`, `list_edits`, `get_project_knowledge` and `set_project_knowledge`.
+- **Lovable's MCP server only accepts OAuth** ("API key authentication is not currently available", per docs.lovable.dev). Lovable's separate REST API does take API keys, but it needs a Business plan and does not document chat history, edits or knowledge. So DejaFixed acts as an OAuth client: "Connect Lovable" sends the user to Lovable to approve, and Lovable sends them back to `/oauth/lovable/callback`. The MCP SDK handles discovery, client registration, PKCE and token refresh; DejaFixed stores the tokens encrypted.
+- **Risk, needs live check:** Lovable's docs say hosted apps that register themselves automatically "may need Lovable to approve their callback address". If Connect Lovable fails on the live site, contact Lovable support to approve `https://<your app>/oauth/lovable/callback`, or register a custom OAuth client in Lovable (workspace owner/admin) and paste its access token on the Integrations page (that fallback is supported).
+- **The OAuth "state" is signed** (HMAC with `ENCRYPTION_KEY`) and single-use, so a forged or replayed callback is rejected.
+- **Which chat messages become lessons:** a user message that describes a problem (error, broken, not working, blank, crash...) paired with the agent's next reply. Edits are kept when their description says they fixed something. Lovable does not document the output fields of these tools, so parsing accepts several likely field names. **Needs live check** against a real Lovable project.
+- **Up to 6 pages of 50 messages and edits per import,** stopping once the import window (90 days) is passed.
+- **Push mode for Lovable writes into project knowledge.** `set_project_knowledge` replaces the whole text, so DejaFixed reads it first and replaces only its own marked block, keeping the user's text. If the result would pass Lovable's 10,000 character limit, DejaFixed trims its own lessons, never the user's text.

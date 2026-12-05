@@ -568,14 +568,16 @@ async function renderSetup() {
 const INTEGRATIONS = [
   { id: 'github', name: 'GitHub', what: 'Imports fix commits, replit.md and .agents/memory, and opens pull requests in push mode.',
     how: ['On GitHub, open Settings, Developer settings, Personal access tokens, Fine-grained tokens, Generate new token.', 'Repository access: choose your app repositories.', 'Permissions: Contents (Read and write), Pull requests (Read and write), Metadata (Read).', 'Generate, copy the token, and paste it below.'] },
-  { id: 'lovable', name: 'Lovable', what: 'Imports chat history and edits, and can add lessons to project knowledge.',
-    how: ['In Lovable, open Settings and find the API or MCP access token section.', 'Create a token and paste it below.', 'Then add the Lovable project id in each project\'s Settings.'] },
+  { id: 'lovable', name: 'Lovable', oauth: true, what: 'Imports chat history and edits, and can add lessons to project knowledge.',
+    how: ['Click "Connect Lovable" and sign in to Lovable. Approve DejaFixed.', 'You come back here automatically.', 'Then add the Lovable project id (from the project address in Lovable) in each project\'s Settings.'] },
   { id: 'sentry', name: 'Sentry', what: 'Imports production errors and links them to fixes you already know.',
     how: ['In Sentry, open Settings, Developer Settings (or User Auth Tokens), Create New Token.', 'Scopes: project:read, event:read, org:read.', 'Paste the token below, then add the organization and project slugs in each project\'s Settings.'] },
 ];
 
 async function renderIntegrations() {
   const connected = new Set(me.integrations);
+  if (location.hash.includes('lovable=connected')) toast('Lovable connected');
+  if (location.hash.includes('lovable=failed')) toast('Lovable sign-in did not finish. Please try again.');
   $app.replaceChildren(
     h('h1', 'Integrations'),
     h('p.lead', 'Let DejaFixed read your history so memory fills itself.'),
@@ -585,6 +587,10 @@ async function renderIntegrations() {
         h('div.spread', h('h3', i.name), connected.has(i.id) ? h('span.pill.ok', 'Connected') : h('span.pill.gray', 'Not connected')),
         h('p.small', i.what),
         h('details', h('summary', { style: 'cursor:pointer;min-height:var(--tap);display:flex;align-items:center' }, 'How to get a token'), h('ol.steps', i.how.map((s) => h('li.small', s)))),
+        i.oauth ? h('div.row', h('button.btn.primary', { onclick: async () => {
+            try { const r = await api('/integrations/lovable/oauth/start', { method: 'POST' }); if (r.url) location.href = r.url; else { toast('Lovable connected'); route(); } } catch (err) { showError(err); }
+          } }, connected.has(i.id) ? 'Reconnect Lovable' : 'Connect Lovable'),
+          connected.has(i.id) ? h('button.btn.danger', { onclick: async () => { await api(`/integrations/${i.id}`, { method: 'DELETE' }); route(); } }, 'Disconnect') : null) :
         h('div.row', h('div', { style: 'flex:1 1 240px' }, input),
           h('button.btn.primary', { onclick: async () => {
             try { await api(`/integrations/${i.id}`, { method: 'PUT', body: { token: input.value } }); toast(`${i.name} connected`); route(); } catch (err) { showError(err); }

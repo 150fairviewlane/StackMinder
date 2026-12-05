@@ -8,6 +8,8 @@ import { mountMcp } from './mcp/http.js';
 import { requireUser, supabaseVerifier, type TokenVerifier } from './api/auth.js';
 import { apiErrorHandler, apiRouter } from './api/routes.js';
 import { mountCron } from './jobs.js';
+import { finishLovableOAuth, verifyOAuthState } from './integrations/lovable.js';
+import type { Client } from '@modelcontextprotocol/client';
 
 export interface AppDeps {
   db: Db;
@@ -17,6 +19,8 @@ export interface AppDeps {
   demoMode?: boolean;
   /** Used for GitHub, Lovable and Sentry calls (tests pass a fake). */
   fetchImpl?: typeof fetch;
+  /** Opens an MCP client to Lovable for a user (tests pass a fake). */
+  lovableClient?: (userId: string) => Promise<Client>;
 }
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -46,6 +50,22 @@ export function createApp(deps: AppDeps): Express {
   app.use('/internal', express.json());
   mountCron(app, deps.db);
 
+  // Lovable sends the browser back here after the user approves DejaFixed.
+  app.get('/oauth/lovable/callback', async (req, res) => {
+    const code = typeof req.query.code === 'string' ? req.query.code : '';
+    const state = typeof req.query.state === 'string' ? req.query.state : '';
+    const iss = typeof req.query.iss === 'string' ? req.query.iss : undefined;
+    try {
+      const userId = code && state ? await verifyOAuthState(deps.db, state) : null;
+      if (!userId) throw new Error('This sign-in link is invalid or expired.');
+      await finishLovableOAuth(deps.db, userId, code, iss, deps.fetchImpl);
+      res.redirect('/#/integrations?lovable=connected');
+    } catch (err) {
+      console.warn('[lovable] oauth callback failed:', (err as Error).message);
+      res.redirect('/#/integrations?lovable=failed');
+    }
+  });
+
   // Public settings the dashboard needs to show the sign-in form.
   app.get('/api/config', (_req, res) => {
     res.json({
@@ -61,7 +81,7 @@ export function createApp(deps: AppDeps): Express {
     '/api',
     express.json({ limit: '1mb' }),
     requireUser(deps.verifyToken ?? supabaseVerifier(), { demoMode: deps.demoMode }),
-    apiRouter({ db: deps.db, fetchImpl: deps.fetchImpl }),
+    apiRouter({ db: deps.db, fetchImpl: deps.fetchImpl, lovableClient: deps.lovableClient }),
     apiErrorHandler,
   );
 
@@ -70,7 +90,7 @@ export function createApp(deps: AppDeps): Express {
     res.sendFile(require.resolve('@supabase/supabase-js/dist/umd/supabase.js'));
   });
   app.use(express.static(PUBLIC_DIR, { extensions: ['html'], maxAge: '5m' }));
-  app.get(/^\/(?!api|mcp|vendor|internal).*/, (_req, res) => res.sendFile(path.join(PUBLIC_DIR, 'index.html')));
+  app.get(/^\/(?!api|mcp|vendor|internal|oauth).*/, (_req, res) => res.sendFile(path.join(PUBLIC_DIR, 'index.html')));
 
   return app;
 }
