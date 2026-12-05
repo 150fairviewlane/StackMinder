@@ -21,7 +21,7 @@ import { fetchGithubHistory } from '../importers/github.js';
 import { runImport } from '../importers/runner.js';
 import { parseRepo } from '../integrations/github.js';
 import { connectedProviders, deleteSecret, getSecret, saveSecret, type Provider } from '../integrations/secrets.js';
-import { effectivePlan, limitsFor, PlanLimitError } from '../plans.js';
+import { effectivePlan, hasFeature, limitsFor, PlanLimitError } from '../plans.js';
 import { openAlerts, refreshAlerts } from '../alerts/engine.js';
 import { buildDigest } from '../alerts/digest.js';
 import { buildContextPack, packLessons } from '../packs/contextPack.js';
@@ -128,7 +128,7 @@ export function apiRouter(deps: ApiDeps): Router {
   r.get('/projects', asUser(db, async (_req, _res, tx) => {
     const rows = (
       await tx.query(`select p.id, p.name, p.description, p.github_repo, p.lovable_project_id, p.sentry_org, p.sentry_project, p.created_at,
-                             p.team_id, t.name as team_name, p.user_id = auth.uid() as is_owner,
+                             p.team_id, t.name as team_name, p.user_id = auth.uid() as is_owner, p.auto_sync, p.auto_push_file, p.last_auto_sync_at,
                              (select count(*) from lessons l where l.project_id = p.id and l.status <> 'archived')::int as lesson_count
                         from projects p left join teams t on t.id = p.team_id
                        where not p.archived order by p.created_at`)
@@ -155,8 +155,13 @@ export function apiRouter(deps: ApiDeps): Router {
         sentry_project: z.string().max(200).nullable().optional(),
         archived: z.boolean().optional(),
         team_id: uuid.nullable().optional(),
+        auto_sync: z.boolean().optional(),
+        auto_push_file: z.enum(TARGET_FILES).nullable().optional(),
       })
       .parse(req.body);
+    if ((b.auto_sync || b.auto_push_file) && !hasFeature(await effectivePlan(tx, req.user!.id), b.auto_sync ? 'auto_sync' : 'auto_push')) {
+      throw new PlanLimitError('Automatic import and weekly pull requests are part of Pro ($29/month) and Team.');
+    }
     if (b.github_repo) {
       const repo = parseRepo(b.github_repo);
       if (!repo) throw new HttpError(400, 'GitHub repository should look like owner/name.');
@@ -315,6 +320,52 @@ export function apiRouter(deps: ApiDeps): Router {
     if (!(await mem.deleteRule(tx, uuid.parse(req.params.id)))) throw new HttpError(404, 'Rule not found.');
     return { ok: true };
   }));
+
+  // --- Export (everyone, every plan: your memory is yours) ------------------
+  r.get('/export', async (req, res, next) => {
+    try {
+      const format = z.enum(['json', 'markdown']).default('json').parse(req.query.format);
+      const data = await withUser(db, req.user!.id, async (tx) => ({
+        exported_at: new Date().toISOString(),
+        projects: (await tx.query(`select p.id, p.name, p.description, p.github_repo, p.created_at, t.name as team
+                                     from projects p left join teams t on t.id = p.team_id order by p.created_at`)).rows,
+        lessons: (await tx.query(`select l.id, p.name as project, l.title, l.problem, l.error_signature as error, l.fix, l.tags, l.tool,
+                                         l.source, l.status, l.times_seen, l.fix_worked_count, l.fix_failed_count, l.occurred_at, l.last_seen_at
+                                    from lessons l left join projects p on p.id = l.project_id order by p.name nulls first, l.occurred_at`)).rows,
+        rules: (await tx.query(`select r.rule, r.reason, p.name as project, r.created_at from rules r left join projects p on p.id = r.project_id order by p.name nulls first`)).rows,
+      }));
+      const stamp = data.exported_at.slice(0, 10);
+      if (format === 'json') {
+        res.set('Content-Disposition', `attachment; filename="dejafixed-export-${stamp}.json"`).json(data);
+        return;
+      }
+      const md: string[] = [`# DejaFixed export (${stamp})`, ''];
+      const groups = new Map<string, typeof data.lessons>();
+      for (const l of data.lessons) {
+        const k = l.project ?? 'No project';
+        if (!groups.has(k)) groups.set(k, []);
+        groups.get(k)!.push(l);
+      }
+      const rulesFor = (name: string | null) => data.rules.filter((r) => r.project === name);
+      const general = rulesFor(null);
+      if (general.length) md.push('## Rules for all projects', ...general.map((r) => `- ${r.rule}${r.reason ? ` (why: ${r.reason})` : ''}`), '');
+      for (const [name, lessons] of groups) {
+        md.push(`## ${name}`, '');
+        const rr = name === 'No project' ? [] : rulesFor(name);
+        if (rr.length) md.push('### Rules', ...rr.map((r) => `- ${r.rule}${r.reason ? ` (why: ${r.reason})` : ''}`), '');
+        for (const l of lessons) {
+          md.push(`### ${l.title}`);
+          if (l.problem) md.push(`**Problem:** ${l.problem}`, '');
+          if (l.error) md.push('```', l.error, '```');
+          md.push(`**Fix:** ${l.fix || '(none recorded)'}`, '');
+          md.push(`_Seen ${l.times_seen}x · fix held ${l.fix_worked_count}x, failed ${l.fix_failed_count}x · ${l.source}${l.tags?.length ? ` · ${l.tags.join(', ')}` : ''}_`, '');
+        }
+      }
+      res.set('Content-Type', 'text/markdown; charset=utf-8').set('Content-Disposition', `attachment; filename="dejafixed-export-${stamp}.md"`).send(md.join('\n'));
+    } catch (err) {
+      next(err);
+    }
+  });
 
   // --- First-run checklist -------------------------------------------------
   r.get('/onboarding', asUser(db, async (_req, _res, tx) => {
@@ -510,7 +561,7 @@ export function apiRouter(deps: ApiDeps): Router {
       const s = stripe();
       if (!s) throw new HttpError(503, 'Payments are not switched on yet.');
       const { price } = z.object({ price: z.enum(PERSONAL_PRICE_KEYS) }).parse(req.body);
-      if (price === 'founding_monthly' && !(await foundingOpen(db))) throw new HttpError(409, 'Founding spots are all taken.');
+      if (price.startsWith('founding') && !(await foundingOpen(db))) throw new HttpError(409, 'Founding spots are all taken.');
       if (!priceId(price)) throw new HttpError(503, 'That plan is not available yet.');
       res.json({ url: await createCheckout({ stripe: s, db, userId: req.user!.id, email: req.user!.email, price }) });
     } catch (err) {

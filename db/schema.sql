@@ -280,6 +280,12 @@ create table if not exists public.team_invites (
 );
 
 alter table public.projects add column if not exists team_id uuid references public.teams (id) on delete set null;
+
+-- Pro automation: nightly import and a weekly lessons pull request.
+alter table public.projects add column if not exists auto_sync boolean not null default false;
+alter table public.projects add column if not exists auto_push_file text check (auto_push_file in ('replit.md', 'AGENTS.md', 'CLAUDE.md'));
+alter table public.projects add column if not exists last_auto_sync_at timestamptz;
+alter table public.projects add column if not exists last_auto_push_at timestamptz;
 create index if not exists projects_team on public.projects (team_id) where team_id is not null;
 
 -- ---------------------------------------------------------------------------

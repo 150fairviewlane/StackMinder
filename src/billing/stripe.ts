@@ -6,15 +6,16 @@ import Stripe from 'stripe';
 import { config } from '../config.js';
 import { withService, type Db } from '../db.js';
 
-export type PriceKey = 'builder_monthly' | 'builder_yearly' | 'founding_monthly' | 'pro_monthly' | 'team_monthly';
-export const PRICE_KEYS: PriceKey[] = ['builder_monthly', 'builder_yearly', 'founding_monthly', 'pro_monthly', 'team_monthly'];
+export type PriceKey = 'builder_monthly' | 'builder_yearly' | 'founding_monthly' | 'founding_yearly' | 'pro_monthly' | 'team_monthly';
+export const PRICE_KEYS: PriceKey[] = ['builder_monthly', 'builder_yearly', 'founding_monthly', 'founding_yearly', 'pro_monthly', 'team_monthly'];
 /** Prices a person can buy for themselves (Team is bought for a team). */
-export const PERSONAL_PRICE_KEYS = ['builder_monthly', 'builder_yearly', 'founding_monthly', 'pro_monthly'] as const;
+export const PERSONAL_PRICE_KEYS = ['builder_monthly', 'builder_yearly', 'founding_monthly', 'founding_yearly', 'pro_monthly'] as const;
 
 export const PRICE_PLAN: Record<PriceKey, 'builder' | 'founding' | 'pro' | 'team'> = {
   builder_monthly: 'builder',
   builder_yearly: 'builder',
   founding_monthly: 'founding',
+  founding_yearly: 'founding',
   pro_monthly: 'pro',
   team_monthly: 'team',
 };
@@ -24,6 +25,7 @@ export const PRICE_CATALOG: Record<PriceKey, { product: string; amount: number; 
   builder_monthly: { product: 'DejaFixed Builder', amount: 1000, interval: 'month', nickname: 'Builder monthly' },
   builder_yearly: { product: 'DejaFixed Builder', amount: 9900, interval: 'year', nickname: 'Builder yearly' },
   founding_monthly: { product: 'DejaFixed Founding Member', amount: 500, interval: 'month', nickname: 'Founding member monthly (locked for life)' },
+  founding_yearly: { product: 'DejaFixed Founding Member', amount: 4900, interval: 'year', nickname: 'Founding member yearly (locked for life)' },
   pro_monthly: { product: 'DejaFixed Pro', amount: 2900, interval: 'month', nickname: 'Pro monthly' },
   team_monthly: { product: 'DejaFixed Team', amount: 1500, interval: 'month', nickname: 'Team, per seat per month' },
 };

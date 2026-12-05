@@ -62,7 +62,7 @@ Dave asked for a second long unattended run. Order, one piece at a time, each te
 | A4 | Onboarding polish | Done (first-run checklist, one-tap Add to Replit (needs live check), live Connected status) |
 | B1 | Semantic search with pgvector | Done (8 tests on real pgvector; Voyage API needs live check) |
 | B2 | Team workspaces | Done (11 tests incl. row-level security and Team billing webhooks; Stripe portal seat changes and invite email need live check) |
-| B3 | Pro features and pricing extras | Not started |
+| B3 | Pro features and pricing extras | Done: autopilot (daily auto-sync, weekly auto-PR), export for all plans, Pro and Founding-yearly prices. 8 tests. Needs live check with real GitHub/Sentry/Lovable |
 | - | Refresh STATUS, DECISIONS, README, zip, PDF | Not started |
 
 Resume rule: start at the first row that is not Done. Same rules as run 1: test offline, mark live checks, never push.

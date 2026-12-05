@@ -24,6 +24,9 @@ export interface Project {
   team_name?: string | null;
   /** True when the signed-in person created the project. */
   is_owner?: boolean;
+  auto_sync?: boolean;
+  auto_push_file?: string | null;
+  last_auto_sync_at?: string | null;
 }
 
 export interface Lesson {
@@ -69,7 +72,7 @@ async function userPlan(tx: Tx, userId: string): Promise<string> {
 export async function listProjects(tx: Tx): Promise<Project[]> {
   const r = await tx.query(
     `select p.id, p.name, p.description, p.github_repo, p.lovable_project_id, p.sentry_org, p.sentry_project, p.created_at,
-            p.team_id, t.name as team_name, p.user_id = auth.uid() as is_owner
+            p.team_id, t.name as team_name, p.user_id = auth.uid() as is_owner, p.auto_sync, p.auto_push_file, p.last_auto_sync_at
        from projects p left join teams t on t.id = p.team_id
       where not p.archived order by p.created_at`,
   );
@@ -83,7 +86,7 @@ export async function findProject(tx: Tx, ref: string | null | undefined): Promi
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(trimmed);
   const r = await tx.query(
     `select p.id, p.name, p.description, p.github_repo, p.lovable_project_id, p.sentry_org, p.sentry_project, p.created_at,
-            p.team_id, t.name as team_name, p.user_id = auth.uid() as is_owner
+            p.team_id, t.name as team_name, p.user_id = auth.uid() as is_owner, p.auto_sync, p.auto_push_file, p.last_auto_sync_at
        from projects p left join teams t on t.id = p.team_id
       where ${isUuid ? 'p.id = $1::uuid' : 'lower(p.name) = lower($1)'}
       order by (p.user_id = auth.uid()) desc, p.archived, p.created_at

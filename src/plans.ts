@@ -29,6 +29,19 @@ export class PlanLimitError extends Error {
   }
 }
 
+/** Features beyond the limits. Pro and Team get automation. */
+export type Feature = 'auto_sync' | 'auto_push';
+const FEATURES: Record<Plan, Feature[]> = {
+  free: [],
+  builder: [],
+  founding: [],
+  pro: ['auto_sync', 'auto_push'],
+  team: ['auto_sync', 'auto_push'],
+};
+export function hasFeature(plan: string | null | undefined, f: Feature): boolean {
+  return (FEATURES[(plan as Plan) in FEATURES ? (plan as Plan) : 'free'] ?? []).includes(f);
+}
+
 const RANK: Record<string, number> = { free: 0, builder: 1, founding: 1, pro: 2, team: 2 };
 
 /**

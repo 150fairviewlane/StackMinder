@@ -14,6 +14,7 @@ import { withUser, type Db } from './db.js';
 import { refreshAlerts } from './alerts/engine.js';
 import { sendWeeklyDigests } from './alerts/digest.js';
 import { embedPendingLessons } from './search/semantic.js';
+import { runAutoPush, runAutoSync } from './automation/autopilot.js';
 
 export async function runAlertsForAll(db: Db, now = new Date()) {
   const users = (await db.query(`select id from profiles`)).rows as { id: string }[];
@@ -46,7 +47,8 @@ export function mountCron(app: Express, db: Db) {
     try {
       if (task === 'alerts') res.json({ ...(await runAlertsForAll(db)), embedded: await embedPendingLessons(db) });
       else if (task === 'digest') res.json(await sendWeeklyDigests(db));
-      else res.status(400).json({ error: 'task must be alerts or digest' });
+      else if (task === 'autopilot') res.json({ synced: await runAutoSync(db), pushed: await runAutoPush(db) });
+      else res.status(400).json({ error: 'task must be alerts, digest or autopilot' });
     } catch (err) {
       console.error('[cron]', err);
       res.status(500).json({ error: (err as Error).message });
@@ -64,6 +66,8 @@ export function startBackgroundJobs(db: Db) {
       await embedPendingLessons(db);
       if (day !== lastAlertsDay) {
         lastAlertsDay = day;
+        await runAutoSync(db, now);
+        await runAutoPush(db, now); // each project at most once a week
         await runAlertsForAll(db, now);
       }
       if (now.getUTCDay() === 1 && now.getUTCHours() >= 13) await sendWeeklyDigests(db, now);

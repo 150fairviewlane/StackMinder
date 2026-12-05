@@ -444,6 +444,37 @@ async function renderMemories() {
 // One project
 // ---------------------------------------------------------------------------
 
+const AUTOPILOT_PLANS = new Set(['pro', 'team']);
+
+/** Pro "autopilot": nightly import and a weekly lessons pull request. */
+function autopilotCard(p, reload) {
+  const allowed = AUTOPILOT_PLANS.has(me.plan);
+  const sync = h('input', { type: 'checkbox', checked: Boolean(p.auto_sync), disabled: !allowed });
+  const file = h('select', { disabled: !allowed },
+    h('option', { value: '' }, 'Off'),
+    ['replit.md', 'AGENTS.md', 'CLAUDE.md'].map((f) => h('option', { value: f, selected: p.auto_push_file === f }, `Weekly pull request to ${f}`)));
+  const save = async (body) => {
+    try { await api(`/projects/${p.id}`, { method: 'PATCH', body }); toast('Saved'); reload(); } catch (err) { showError(err); }
+  };
+  sync.addEventListener('change', () => save({ auto_sync: sync.checked }));
+  file.addEventListener('change', () => save({ auto_push_file: file.value || null }));
+  return h('div.card.soft', h('div.spread', h('h3', 'Autopilot'), allowed ? null : h('a.pill', { href: '#/account' }, 'Pro')),
+    h('p.small', allowed ? 'Keep this project\'s memory up to date without pressing buttons.' : 'With Pro, DejaFixed imports new history every night and refreshes the lessons pull request every week.'),
+    h('label.check', sync, 'Import new history every night (GitHub, Lovable, Sentry)'),
+    p.last_auto_sync_at ? h('p.tiny.muted', `Last nightly import ${ago(p.last_auto_sync_at)}`) : null,
+    h('label', 'Lessons pull request', file));
+}
+
+async function downloadExport(format) {
+  try {
+    const res = await fetch(`/api/export?format=${format}`, { headers: { Authorization: 'Bearer ' + token } });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Export failed');
+    const blob = await res.blob();
+    const a = h('a', { href: URL.createObjectURL(blob), download: `dejafixed-export.${format === 'json' ? 'json' : 'md'}` });
+    document.body.append(a); a.click(); a.remove();
+  } catch (err) { showError(err); }
+}
+
 async function renderProject(id) {
   const { projects } = await api('/projects');
   const p = projects.find((x) => x.id === id);
@@ -475,7 +506,8 @@ async function renderProject(id) {
           h('button.btn', { disabled: !(connected.has('github') && p.github_repo), onclick: () => pushMode(p, 'replit.md') }, 'replit.md'),
           h('button.btn', { disabled: !(connected.has('github') && p.github_repo), onclick: () => pushMode(p, 'AGENTS.md') }, 'AGENTS.md'),
           h('button.btn', { disabled: !(connected.has('github') && p.github_repo), onclick: () => pushMode(p, 'CLAUDE.md') }, 'CLAUDE.md'),
-          h('button.btn', { disabled: !(connected.has('lovable') && p.lovable_project_id), onclick: () => pushLovable(p) }, 'Lovable knowledge')))),
+          h('button.btn', { disabled: !(connected.has('lovable') && p.lovable_project_id), onclick: () => pushLovable(p) }, 'Lovable knowledge'))),
+      autopilotCard(p, reload)),
     h('section.stack', h('div.spread', h('h2', 'Rules'), h('a.btn.small', { href: '#/rules' }, 'Manage rules')),
       rules.length ? h('ul', { style: 'margin:0;padding-left:20px' }, rules.map((r) => h('li', r.rule, r.project_id ? '' : ' (all projects)'))) : h('p.muted.small', 'No rules yet.')),
     h('section.stack', h('div.spread', h('h2', `Lessons (${lessons.length})`), h('button.btn.small', { onclick: () => editLesson(null, reload, { project_id: id }) }, 'Add')),
@@ -788,19 +820,26 @@ async function renderAccount() {
       h('p.small', `Plan: ${plan}. Using ${me.usage.projects} of ${lim(me.limits.projects)} projects, ${me.usage.tools} of ${lim(me.limits.tools)} tools, ${me.usage.memories} of ${lim(me.limits.memories)} memories.`),
       h('label.check', digest, 'Email me the weekly digest'),
       h('div.row', h('button.btn', { onclick: async () => { const { html } = await api('/digest/preview'); const w = window.open(); w.document.write(html); w.document.close(); } }, 'Preview this week\'s digest'),
-        h('button.btn', { onclick: () => signOut() }, 'Sign out'))),
+        h('button.btn', { onclick: () => signOut() }, 'Sign out')),
+      h('div.row', h('span.small', 'Download all your memory:'),
+        h('button.btn.small', { onclick: () => downloadExport('markdown') }, 'Markdown'),
+        h('button.btn.small', { onclick: () => downloadExport('json') }, 'JSON'))),
     h('h2', 'Plans'),
     billing?.founding_open ? h('div.card', { style: 'background:#FEF3C7;border-color:transparent' }, h('p', h('b', 'Founding members: '), 'Builder for $5/month, locked in for life.')) : null,
     h('div.grid',
       planCard('free', 'Free', '$0', null, '1 project · 2 connected tools · 500 memories · weekly digest'),
       planCard('builder', 'Builder', '$10/mo', 'or $99 per year', 'Unlimited projects and tools · 10,000 memories · alerts · context packs'),
-      planCard('founding', 'Founding member', '$5/mo', 'locked in for life', 'Everything in Builder, at the founding price')),
+      planCard('founding', 'Founding member', '$5/mo', 'or $49 per year, locked in for life', 'Everything in Builder, at the founding price'),
+      planCard('pro', 'Pro', '$29/mo', null, 'Everything in Builder · 50,000 memories · autopilot: nightly import and weekly lessons pull requests'),
+      planCard('team', 'Team', '$15/seat', 'per person per month', 'Everything in Pro · shared projects with your team · roles and invites (start it on the Team page)')),
     billing?.enabled
       ? h('div.row',
-          plan === 'free' ? [
+          plan === 'free' || (plan === 'team' && me.profile?.plan === 'free') ? [
             h('button.btn.primary', { onclick: checkout('builder_monthly') }, 'Builder monthly ($10)'),
             h('button.btn', { onclick: checkout('builder_yearly') }, 'Builder yearly ($99)'),
             billing.founding_open ? h('button.btn.dark', { onclick: checkout('founding_monthly') }, 'Founding ($5/mo)') : null,
+            billing.founding_open && billing.prices.includes('founding_yearly') ? h('button.btn.dark', { onclick: checkout('founding_yearly') }, 'Founding ($49/yr)') : null,
+            billing.prices.includes('pro_monthly') ? h('button.btn', { onclick: checkout('pro_monthly') }, 'Pro ($29/mo)') : null,
           ] : h('button.btn', { onclick: async () => { try { const { url } = await api('/billing/portal', { method: 'POST' }); location.href = url; } catch (err) { showError(err); } } }, 'Manage billing'))
       : h('p.small.muted', 'Payments are not switched on yet.'),
   );

@@ -220,3 +220,18 @@ Reviewed every entry point (MCP, dashboard API, webhooks, OAuth callback, cron, 
 - **Up to 3 owned teams per person** (abuse guard). Invites count toward the "heavy" rate limit and are blocked in the demo, so DejaFixed cannot be used to send spam.
 - **Demo data now includes a team** (Riverside Studio, with a demo teammate and a shared Client Portal project).
 - **Fixed:** links with a query part (like "Add a lesson" from the Overview) opened the Overview instead of the right page.
+
+## B3. Pro features and pricing extras
+
+- **What Pro ($29/month) adds:** "autopilot" plus a bigger cap (50,000 memories instead of 10,000). The brief names the Pro price but not its features, so I picked the two things a busy builder would pay to stop doing by hand:
+  - **Auto-sync:** once a day, each project that has it turned on imports new history from GitHub, Sentry and Lovable, whichever are set up. Imports skip anything already imported, so a quiet day costs one or two API calls and no AI extraction.
+  - **Auto-PR:** about once a week, DejaFixed refreshes the lessons pull request for the chosen file (replit.md, AGENTS.md or CLAUDE.md). It opens no pull request when nothing changed, and it never merges anything. Nothing is ever pushed to the main branch.
+  - Both run with the person's own tokens and their own row-level security, exactly like pressing the buttons. One project's failure (for example, a revoked token) is reported and does not stop the rest.
+- **Team plan members get Pro features too,** because Team is $15 per seat and covers the shared workflow.
+- **Downgrades are safe:** if someone leaves Pro, their settings stay but the jobs skip their projects ("plan") until they upgrade again. Turning automation off is always allowed.
+- **Export is free on every plan** (JSON or Markdown, from Account). Your memory is yours, and an easy way out builds trust with a non-technical audience. Only what the person can already see is exported (row-level security).
+- **Founding yearly $49/year:** the brief says "consider" a yearly founding price. I added it as an optional price (`STRIPE_PRICE_FOUNDING_YEARLY`), limited by the same founding-spots cap. If you don't want it, don't create the price and the button doesn't appear.
+- **Semantic search is on every plan,** not just Pro. It makes the core promise ("we've seen this before") work better, costs a fraction of a cent per user, and gating it would make Free feel broken.
+- **Switching between paid plans** (e.g. Builder to Pro) goes through Stripe's billing portal, which handles proration. New Pro subscribers can also check out directly.
+- **Scheduling:** the daily background tick runs auto-sync, then auto-PR, then alerts. With an external scheduler, pg_cron calls `/internal/cron?task=autopilot` once a day (README).
+- **Needs live check:** a real GitHub token with auto-sync and auto-PR on a real repo; Sentry and Lovable auto-sync with real accounts.
