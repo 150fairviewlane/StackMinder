@@ -22,6 +22,8 @@ import { advanceFixStep, checkRates } from '../core/checkRate.js';
 import { fetchGithubHistory } from '../importers/github.js';
 import { runImport } from '../importers/runner.js';
 import { adoptLibraryFix, searchLibrary } from '../library/library.js';
+import { approve, AuthorizePageError, checkAuthorizeRequest, type MetadataFetcher } from '../auth/oauth.js';
+import { pickParams } from '../auth/oauthRoutes.js';
 import { parseRepo } from '../integrations/github.js';
 import { connectedProviders, deleteSecret, getSecret, saveSecret, type Provider } from '../integrations/secrets.js';
 import { effectivePlan, hasFeature, limitsFor, PlanLimitError } from '../plans.js';
@@ -40,6 +42,8 @@ export interface ApiDeps {
   stripe?: Stripe | null;
   /** Drafts playbook rules from a project snapshot (tests pass a fake). */
   drafter?: Drafter;
+  /** Fetches OAuth client metadata documents (tests pass a fake). */
+  metadataFetcher?: MetadataFetcher;
 }
 
 type Handler = (req: Request, res: Response, tx: Tx, userId: string) => Promise<unknown>;
@@ -420,7 +424,7 @@ export function apiRouter(deps: ApiDeps): Router {
 
   // --- Access keys for AI tools -------------------------------------------
   r.get('/keys', asUser(db, async (_req, _res, tx) => ({
-    keys: (await tx.query(`select id, label, key_prefix, created_at, last_used_at from api_keys where revoked_at is null order by created_at`)).rows,
+    keys: (await tx.query(`select id, label, key_prefix, created_at, last_used_at, oauth_client_id is not null as one_tap from api_keys where revoked_at is null order by created_at`)).rows,
   })));
   r.post('/keys', asUser(db, async (req, _res, tx, userId) => {
     const b = z.object({ label: z.string().trim().min(1).max(60) }).parse(req.body);
@@ -432,6 +436,32 @@ export function apiRouter(deps: ApiDeps): Router {
     if (!r2.rowCount) throw new HttpError(404, 'Key not found.');
     return { ok: true };
   }));
+
+  // --- One-tap sign-in (approval page) -------------------------------------
+  const oauthCall = (fn: (req: Request, userId: string) => Promise<unknown>) => async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      res.set('Cache-Control', 'no-store').json(await fn(req, req.user!.id));
+    } catch (err) {
+      if (err instanceof AuthorizePageError) return next(new HttpError(400, err.message));
+      const redirect = (err as { redirect?: string }).redirect;
+      if (redirect) return void res.json({ redirect_to: redirect });
+      next(err);
+    }
+  };
+  r.get('/oauth/request', oauthCall(async (req) => {
+    const c = await checkAuthorizeRequest(db, pickParams(req.query as Record<string, unknown>), deps.metadataFetcher);
+    let returnsTo: string;
+    try {
+      const u = new URL(c.redirectUri);
+      returnsTo = u.protocol === 'http:' || u.protocol === 'https:' ? u.host : u.protocol.replace(':', '');
+    } catch {
+      returnsTo = c.redirectUri;
+    }
+    return { client_name: c.client.client_name, returns_to: returnsTo, email: req.user!.email };
+  }));
+  r.post('/oauth/approve', oauthCall(async (req, userId) => ({
+    redirect_to: await approve(db, userId, pickParams(req.body ?? {}), deps.metadataFetcher),
+  })));
 
   // --- Setup page and check rate -------------------------------------------
   r.get('/setup', asUser(db, async () => ({

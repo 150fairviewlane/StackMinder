@@ -713,7 +713,7 @@ alter table public.integration_secrets add constraint integration_secrets_provid
 
 -- Keys issued through one-tap sign-in expire and are refreshed by the tool.
 alter table public.api_keys add column if not exists expires_at timestamptz;
-alter table public.api_keys add column if not exists via_oauth boolean not null default false;
+alter table public.api_keys add column if not exists oauth_client_id text;  -- set for keys issued through one-tap sign-in
 
 -- OAuth 2.1 for the MCP endpoint. Server-side only: no policies, so signed-in
 -- users cannot read these tables directly.

@@ -10,6 +10,7 @@ import { createMcpHandler } from '@modelcontextprotocol/server';
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import { resolveApiKey, toolSlug } from '../auth/apiKeys.js';
 import type { Db } from '../db.js';
+import { config } from '../config.js';
 import { buildMcpServer } from './server.js';
 import { LIMITS, RateLimiter, tooMany } from '../security/rateLimit.js';
 
@@ -37,8 +38,9 @@ export function mountMcp(app: Express, db: Db, limiter = new RateLimiter()) {
       if (wait) return tooMany(res, wait, 'Too many attempts with an invalid key. Please wait a minute.');
       res
         .status(401)
-        .set('WWW-Authenticate', 'Bearer realm="dejafixed"')
-        .json({ error: 'Missing or invalid DejaFixed access key. Create one on the Setup page.' });
+        // Tells AI tools where to sign in (MCP authorization, RFC 9728).
+        .set('WWW-Authenticate', `Bearer realm="dejafixed", resource_metadata="${config.appUrl}/.well-known/oauth-protected-resource/mcp", scope="memory"`)
+        .json({ error: 'invalid_token', error_description: 'Missing, expired or invalid DejaFixed access key. Sign in again or create a key on the Setup page.' });
       return;
     }
     const wait = limiter.hit(`mcp-key:${owner.keyId}`, LIMITS.mcpPerKey);

@@ -41,7 +41,7 @@ export async function resolveApiKey(db: Db, key: string | undefined | null): Pro
   if (!key || !key.startsWith('dfx_') || key.length > 100) return null;
   const r = await db.query(
     `update api_keys set last_used_at = now()
-      where key_hash = $1 and revoked_at is null
+      where key_hash = $1 and revoked_at is null and (expires_at is null or expires_at > now())
       returning id, user_id, label`,
     [hashKey(key)],
   );

@@ -16,6 +16,8 @@ import { LIMITS, RateLimiter, limitBy } from './security/rateLimit.js';
 import { securityHeaders } from './security/headers.js';
 import { demoGuard } from './api/demoGuard.js';
 import { mountUnsubscribe } from './alerts/unsubscribe.js';
+import { mountOAuth } from './auth/oauthRoutes.js';
+import type { MetadataFetcher } from './auth/oauth.js';
 
 export interface AppDeps {
   db: Db;
@@ -33,6 +35,8 @@ export interface AppDeps {
   stripe?: Stripe | null;
   /** Rate limiter (tests pass one with their own clock). */
   limiter?: RateLimiter;
+  /** Fetches OAuth client metadata documents (tests pass a fake). */
+  metadataFetcher?: MetadataFetcher;
 }
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -53,6 +57,9 @@ export function createApp(deps: AppDeps): Express {
   app.get('/health', (_req, res) => {
     res.json({ ok: true, service: 'dejafixed' });
   });
+
+  // One-tap sign-in for AI tools (OAuth 2.1 for the MCP endpoint).
+  mountOAuth(app, { db: deps.db, limiter, fetcher: deps.metadataFetcher, publicDir: PUBLIC_DIR });
 
   // MCP endpoint for AI tools.
   app.use('/mcp', limitBy(limiter, 'mcp-ip', LIMITS.mcpPerIp, ip), express.json({ limit: '1mb' }));
@@ -125,7 +132,7 @@ export function createApp(deps: AppDeps): Express {
     limitBy(limiter, 'heavy-user', LIMITS.heavyPerUser, (req) =>
       req.method === 'POST' && (/^\/projects\/[^/]+\/(import|push)/.test(req.path) || /^\/teams\/[^/]+\/invites$/.test(req.path)) ? req.user?.id : undefined),
     demoGuard,
-    apiRouter({ db: deps.db, fetchImpl: deps.fetchImpl, lovableClient: deps.lovableClient, stripe: deps.stripe, drafter: deps.drafter }),
+    apiRouter({ db: deps.db, fetchImpl: deps.fetchImpl, lovableClient: deps.lovableClient, stripe: deps.stripe, drafter: deps.drafter, metadataFetcher: deps.metadataFetcher }),
     apiErrorHandler,
   );
 
@@ -149,7 +156,7 @@ export function createApp(deps: AppDeps): Express {
     res.sendFile(require.resolve(f));
   });
   app.use(express.static(PUBLIC_DIR, { extensions: ['html'], maxAge: '5m' }));
-  app.get(/^\/(?!api|mcp|vendor|internal|oauth|webhooks|unsubscribe).*/, (_req, res) => res.sendFile(path.join(PUBLIC_DIR, 'index.html')));
+  app.get(/^\/(?!api|mcp|vendor|internal|oauth|webhooks|unsubscribe|\.well-known).*/, (_req, res) => res.sendFile(path.join(PUBLIC_DIR, 'index.html')));
 
   return app;
 }

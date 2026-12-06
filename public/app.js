@@ -752,11 +752,28 @@ async function renderSetup() {
   const tabs = h('div.tabs');
   const newKeys = renderSetup.newKeys || (renderSetup.newKeys = {});
 
+  const useKey = renderSetup.useKey || (renderSetup.useKey = {});
+
   const draw = () => {
     tabs.replaceChildren(...setup.tools.map((t) => h('button', { class: t.id === current ? 'on' : '', onclick: () => { current = t.id; draw(); } }, t.name)));
     const t = setup.tools.find((x) => x.id === current);
     const fresh = newKeys[t.id];
     const keyText = fresh ? (t.usesUrlKey ? fresh.mcp_url_with_key : fresh.key) : null;
+    const instruction = h('div.card', h('h3', `${t.oauth && !useKey[t.id] ? '2' : '3'}. Paste the standing instruction`), h('p.small', t.instructionWhere), copyBox(null, setup.instructions.standard, 'Copy instruction'));
+    const test = h('p.small.muted', 'Test it: ask the agent "Check DejaFixed for this project". The check-rate panel on the Overview page shows when it works.');
+
+    // One-tap sign-in: no key to create or copy. The tool opens a DejaFixed
+    // page and the person taps Allow.
+    if (t.oauth && !useKey[t.id]) {
+      show(panel,
+        h('div.card.brand.stack', h('div.spread', h('h3', `1. Connect ${t.name}`), h('span.pill.ok', 'One tap, no key')),
+          h('ol.steps', t.oauth.map((s) => h('li', s))),
+          copyBox('DejaFixed address', setup.mcp_url, 'Copy address'),
+          h('p.tiny.muted', 'Signing in this way gives the tool its own access, which you can remove below at any time.')),
+        instruction, test,
+        h('p.small', h('a', { href: '#', onclick: (e) => { e.preventDefault(); useKey[t.id] = true; draw(); } }, `Sign-in not working in ${t.name}? Use a key instead`)));
+      return;
+    }
     show(panel, 
       h('div.card', h('h3', `1. Create a key for ${t.name}`),
         fresh
@@ -768,20 +785,20 @@ async function renderSetup() {
               try { newKeys[t.id] = await api('/keys', { method: 'POST', body: { label: t.name.replace(/ \(.*\)/, '') } }); draw(); } catch (err) { showError(err); }
             } }, `Create ${t.name} key`))),
       h('div.card', h('h3', `2. Connect DejaFixed in ${t.name}`), h('ol.steps', t.connect.map((s) => h('li', keyText ? s.replace(/YOUR_KEY|\S+\/YOUR_KEY/, (m) => (m.includes('/') ? fresh.mcp_url_with_key : fresh.key)) : s)))),
-      h('div.card', h('h3', '3. Paste the standing instruction'), h('p.small', t.instructionWhere), copyBox(null, setup.instructions.standard, 'Copy instruction')),
-      h('p.small.muted', 'Test it: ask the agent "Check DejaFixed for this project". The check-rate panel on the Overview page shows when it works.'),
+      instruction, test,
+      t.oauth ? h('p.small', h('a', { href: '#', onclick: (e) => { e.preventDefault(); useKey[t.id] = false; draw(); } }, 'Back to one-tap sign-in')) : null,
     );
   };
   draw();
 
   show($app, 
     h('h1', 'Setup'),
-    h('p.lead', 'Connect each AI tool once. About five minutes in total.'),
+    h('p.lead', 'Connect each AI tool once. Most tools need just the address below and one tap on Allow.'),
     h('div.card.soft', h('b', 'Your DejaFixed address'), h('div.code', setup.mcp_url)),
     tabs, panel,
     h('section.stack', h('h2', 'Connected keys'),
       keys.length
-        ? keys.map((k) => h('div.lesson', h('div.spread', h('div', h('b', k.label), h('p.tiny.muted', `${k.key_prefix}... · created ${fmtDate(k.created_at)} · last used ${ago(k.last_used_at)}`)),
+        ? keys.map((k) => h('div.lesson', h('div.spread', h('div', h('b', k.label), h('p.tiny.muted', `${k.one_tap ? 'signed in with one tap' : `${k.key_prefix}...`} · connected ${fmtDate(k.created_at)} · last used ${ago(k.last_used_at)}`)),
             h('button.btn.small.danger', { onclick: async () => { if (!confirm(`Disconnect ${k.label}? The tool stops reaching DejaFixed.`)) return; await api(`/keys/${k.id}`, { method: 'DELETE' }); renderSetup(); } }, 'Remove'))))
         : h('div.empty', 'No keys yet.')),
   );
