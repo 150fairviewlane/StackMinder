@@ -1,0 +1,7 @@
+.legal{max-width:760px;margin:0 auto;padding:24px 20px 64px;line-height:1.6}
+.legal h1{margin-bottom:4px}
+.legal h2{margin-top:28px;font-size:20px}
+.legal .draft{background:#FEF3C7;border:1px solid #F59E0B;border-radius:12px;padding:12px 16px;margin:16px 0}
+.legal table{border-collapse:collapse;width:100%;font-size:14px}
+.legal td,.legal th{border-bottom:1px solid #E2E8F0;padding:8px 6px;text-align:left;vertical-align:top}
+.legal footer{margin-top:40px;font-size:14px;color:#64748B}

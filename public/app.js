@@ -193,6 +193,7 @@ function renderSignIn() {
             h('button.btn', { onclick: () => { sessionStorage.setItem('dfx-demo', '1'); token = 'demo'; route(); } }, 'Open the demo'))
         : null,
       !cfg?.supabaseUrl ? h('p.small.muted', 'Setup note: add SUPABASE_URL and SUPABASE_ANON_KEY in Replit Secrets to turn on sign-in.') : null,
+      h('p.tiny.muted', 'By signing in you agree to the ', h('a', { href: '/terms' }, 'terms'), ' and ', h('a', { href: '/privacy' }, 'privacy policy'), '.'),
     ),
   );
 }
@@ -982,7 +983,28 @@ async function renderAccount() {
             billing.prices.includes('pro_monthly') ? h('button.btn', { onclick: checkout('pro_monthly') }, 'Pro ($29/mo)') : null,
           ] : h('button.btn', { onclick: async () => { try { const { url } = await api('/billing/portal', { method: 'POST' }); location.href = url; } catch (err) { showError(err); } } }, 'Manage billing'))
       : h('p.small.muted', 'Payments are not switched on yet.'),
+    h('section.card.stack', { style: 'border-color:#FCA5A5' },
+      h('h2', 'Delete my account'),
+      h('p.small', 'This deletes your projects, lessons, playbook, keys, connected services and teams you own, and cancels any subscription. It cannot be undone. Download your memory above first if you want to keep it.'),
+      h('div', me.user.id === '00000000-0000-4000-8000-00000000d3e0' ? h('p.small.muted', 'Not available in the demo.') : h('button.btn.danger', { onclick: deleteAccountDialog }, 'Delete my account'))),
+    h('p.small.muted', h('a', { href: '/privacy' }, 'Privacy policy'), ' · ', h('a', { href: '/terms' }, 'Terms of service')),
   );
+}
+
+function deleteAccountDialog() {
+  const input = h('input', { type: 'text', placeholder: 'DELETE', autocomplete: 'off', autocapitalize: 'characters' });
+  dialog('Delete your account?', h('div.stack', h('p', 'Everything in DejaFixed is removed right away. Your AI tools lose access.'), h('label', 'Type DELETE to confirm', input)), (close) => [
+    h('button.btn.danger', { onclick: async (e) => {
+      if (input.value.trim() !== 'DELETE') return toast('Type DELETE to confirm');
+      e.target.disabled = true;
+      try {
+        await api('/me', { method: 'DELETE', body: { confirm: 'DELETE' } });
+        close();
+        toast('Your account was deleted');
+        await signOut();
+      } catch (err) { e.target.disabled = false; showError(err); }
+    } }, 'Delete everything'),
+  ]);
 }
 
 boot();

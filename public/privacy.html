@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy policy · DejaFixed</title>
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/legal.css">
+</head>
+<body>
+<header class="topbar"><a class="brand" href="/"><span>DejaFixed</span></a></header>
+<main class="legal">
+<h1>Privacy policy</h1>
+<p class="muted">Last updated: December 6, 2026</p>
+<div class="draft"><b>Draft.</b> This policy has not yet been reviewed by a lawyer. It describes how DejaFixed actually works today. Items in [brackets] must be filled in before launch.</div>
+
+<h2>The short version</h2>
+<ul>
+  <li>DejaFixed stores your coding playbook (rules) and lessons (past problems and the fixes that worked), so your AI coding tools can use them.</li>
+  <li>We remove API keys, passwords, tokens, email addresses, phone numbers and card numbers from everything before it is saved or sent to an AI model.</li>
+  <li>We do not sell your data and do not use it to train AI models.</li>
+  <li>You can download everything (Account page, Markdown or JSON) and delete your account and all its data at any time (Account page, "Delete my account").</li>
+</ul>
+
+<h2>Who we are</h2>
+<p>DejaFixed is run by [legal name of the business], [address]. Contact: [privacy@dejafixed.com].</p>
+
+<h2>What we collect</h2>
+<table>
+<tr><th>What</th><th>Why</th></tr>
+<tr><td>Your email address and display name</td><td>To sign you in (by email code or link), send the weekly digest you can turn off, and team invites.</td></tr>
+<tr><td>Projects, playbook rules and lessons</td><td>This is the product: your AI tools read and add to them. Lessons can come from you, from your AI tools, or from history you choose to import.</td></tr>
+<tr><td>Imported history (only from services you connect)</td><td>GitHub commits and files, Lovable chat history, Sentry, Supabase and Vercel error logs, Stripe event and webhook failures, GitHub Actions failures, and alert emails you forward. Raw history is processed in memory to find lessons; only the short lesson is stored.</td></tr>
+<tr><td>Access tokens for connected services</td><td>So DejaFixed can import on your behalf. Stored encrypted (AES-256-GCM) and never shown again.</td></tr>
+<tr><td>Usage records</td><td>Which AI tool checked memory and when, which rules were followed, which fixes worked. Used for the check-rate panel, alerts and the digest.</td></tr>
+<tr><td>Billing details</td><td>Handled by Stripe. We store your plan and Stripe customer and subscription ids, never your card.</td></tr>
+<tr><td>Technical logs</td><td>IP addresses for rate limiting (kept in memory only) and error logs kept by our host for up to [30] days.</td></tr>
+</table>
+
+<h2>Secrets and personal details</h2>
+<p>Error messages often contain the very key or customer email that caused the problem. Before anything is saved, and before imported history is sent to an AI model, DejaFixed replaces API keys, tokens, passwords, connection strings, private keys, email addresses, phone numbers and card numbers with a label such as "[redacted Stripe key]". Detection is pattern-based, so please still avoid pasting secrets on purpose.</p>
+
+<h2>Service providers we use</h2>
+<table>
+<tr><th>Provider</th><th>What it does for DejaFixed</th></tr>
+<tr><td>Supabase</td><td>Database and sign-in.</td></tr>
+<tr><td>Replit</td><td>Hosts the DejaFixed app.</td></tr>
+<tr><td>Anthropic</td><td>Turns imported history into short lessons and drafts playbook rules (only if this feature is on). Anthropic does not train on API data.</td></tr>
+<tr><td>Voyage AI</td><td>Optional meaning-based search (embeddings of lesson text).</td></tr>
+<tr><td>Stripe</td><td>Payments.</td></tr>
+<tr><td>Resend</td><td>Sends the weekly digest and invites, and receives alert emails you forward.</td></tr>
+</table>
+<p>Data is stored in [region, e.g. the United States].</p>
+
+<h2>Who can see your data</h2>
+<p>Only you, and the AI tools you connect with your own key or one-tap sign-in. If you share a project with a team, members of that team can see and add to that project's lessons and rules. Nothing else is shared.</p>
+
+<h2>How long we keep it</h2>
+<p>Until you delete it or your account. Deleting a lesson or project removes it right away. Deleting your account removes your profile, projects, lessons, rules, keys, stored tokens, alerts and usage records right away, cancels any subscription, and deletes teams you own. Backups held by our database provider are overwritten within [7] days. Stripe keeps payment records as the law requires.</p>
+
+<h2>Your rights</h2>
+<p>You can see, correct, download and delete your data yourself in the app. You can also email [privacy@dejafixed.com] to ask for a copy, a correction or deletion, or to object to processing. If you are in the EU, UK or California you have these rights by law, and you may complain to your data protection authority.</p>
+
+<h2>Cookies</h2>
+<p>DejaFixed uses no advertising or tracking cookies and no analytics. Your browser stores your sign-in session (local storage) so you stay signed in. Fonts are served by DejaFixed itself.</p>
+
+<h2>Children</h2>
+<p>DejaFixed is not meant for anyone under 16.</p>
+
+<h2>Changes</h2>
+<p>We will email you before any change that affects how your data is used.</p>
+<footer><a href="/terms">Terms of service</a> · <a href="/">DejaFixed</a></footer>
+</main>
+</body>
+</html>

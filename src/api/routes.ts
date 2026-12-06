@@ -24,6 +24,7 @@ import { runImport } from '../importers/runner.js';
 import { adoptLibraryFix, searchLibrary } from '../library/library.js';
 import { approve, AuthorizePageError, checkAuthorizeRequest, type MetadataFetcher } from '../auth/oauth.js';
 import { pickParams } from '../auth/oauthRoutes.js';
+import { deleteAccount } from '../account/deleteAccount.js';
 import { parseRepo } from '../integrations/github.js';
 import { connectedProviders, deleteSecret, getSecret, saveSecret, type Provider } from '../integrations/secrets.js';
 import { effectivePlan, hasFeature, limitsFor, PlanLimitError } from '../plans.js';
@@ -132,6 +133,19 @@ export function apiRouter(deps: ApiDeps): Router {
       return { ok: true };
     }),
   );
+
+  // Delete the account and everything in it. The person types DELETE to confirm.
+  r.delete('/me', async (req, res, next) => {
+    try {
+      const b = z.object({ confirm: z.literal('DELETE') }).safeParse(req.body ?? {});
+      if (!b.success) throw new HttpError(400, 'Type DELETE to confirm.');
+      const s = deps.stripe !== undefined ? deps.stripe : stripeClient();
+      const out = await deleteAccount({ db, userId: req.user!.id, stripe: s, fetchImpl: deps.fetchImpl });
+      res.json({ deleted: true, canceled_subscriptions: out.canceledSubscriptions });
+    } catch (err) {
+      next(err instanceof HttpError ? err : new HttpError(409, (err as Error).message));
+    }
+  });
 
   // --- Projects ------------------------------------------------------------
   r.get('/projects', asUser(db, async (_req, _res, tx) => {
