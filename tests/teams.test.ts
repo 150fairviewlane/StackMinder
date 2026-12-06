@@ -157,7 +157,9 @@ describe('team workspaces', () => {
     const me = (await request(app).get('/api/me').set(as('max')).expect(200)).body;
     expect(me.plan).toBe('team');
     await project('max', 'One');
-    await project('max', 'Two'); // Free allows 1 project
+    await project('max', 'Two');
+    await project('max', 'Three');
+    await project('max', 'Four'); // Free allows 3 projects
     await db.query(`update teams set plan = 'none', subscription_status = 'canceled'`);
     expect((await request(app).get('/api/me').set(as('max'))).body.plan).toBe('free');
   });

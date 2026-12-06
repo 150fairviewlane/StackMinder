@@ -81,6 +81,8 @@ export async function applySchema(db: Db): Promise<{ vector: boolean }> {
     await c.query(fs.readFileSync(SCHEMA_PATH, 'utf8'));
     const available = (await c.query(`select exists (select 1 from pg_available_extensions where name = 'vector') as ok`)).rows[0].ok;
     if (available) await c.query(fs.readFileSync(VECTOR_SCHEMA_PATH, 'utf8'));
+    const { seedLibrary } = await import('./library/library.js');
+    await seedLibrary(c);
     return { vector: available };
   } finally {
     await c.query('select pg_advisory_unlock(726317)').catch(() => {});

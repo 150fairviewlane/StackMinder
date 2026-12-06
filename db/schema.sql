@@ -685,5 +685,127 @@ grant usage on all sequences in schema public to authenticated;
 revoke execute on function public.search_lessons(text, text, uuid, int) from public, anon;
 grant execute on function public.search_lessons(text, text, uuid, int) to authenticated;
 
-insert into public.schema_version (id, version) values (1, 2)
+
+-- ---------------------------------------------------------------------------
+-- Run 4 (pre-launch): new sources, one-tap sign-in for AI tools (OAuth),
+-- built-in library of common fixes.
+-- ---------------------------------------------------------------------------
+
+-- New sources, set per project.
+alter table public.projects add column if not exists supabase_project_ref text;   -- Supabase project ref (from the dashboard URL)
+alter table public.projects add column if not exists vercel_project text;         -- Vercel project name or id
+alter table public.projects add column if not exists vercel_team text;            -- Vercel team id or slug (optional)
+alter table public.projects add column if not exists stripe_watch boolean not null default false;   -- watch the connected Stripe account for this project
+alter table public.projects add column if not exists actions_watch boolean not null default false;  -- watch GitHub Actions failures in github_repo
+alter table public.projects add column if not exists inbox_token text;            -- alert inbox address, <token>@INBOUND_EMAIL_DOMAIN
+create unique index if not exists projects_inbox_token on public.projects (inbox_token) where inbox_token is not null;
+
+alter table public.lessons drop constraint if exists lessons_source_check;
+alter table public.lessons add constraint lessons_source_check
+  check (source in ('manual', 'mcp', 'github', 'replit_memory', 'replit_md', 'lovable', 'sentry', 'demo',
+                    'supabase', 'vercel', 'stripe', 'github_actions', 'email', 'library'));
+alter table public.import_runs drop constraint if exists import_runs_source_check;
+alter table public.import_runs add constraint import_runs_source_check
+  check (source in ('github', 'lovable', 'sentry', 'supabase', 'vercel', 'stripe', 'github_actions', 'email'));
+alter table public.integration_secrets drop constraint if exists integration_secrets_provider_check;
+alter table public.integration_secrets add constraint integration_secrets_provider_check
+  check (provider in ('github', 'lovable', 'sentry', 'supabase', 'vercel', 'stripe'));
+
+-- Keys issued through one-tap sign-in expire and are refreshed by the tool.
+alter table public.api_keys add column if not exists expires_at timestamptz;
+alter table public.api_keys add column if not exists via_oauth boolean not null default false;
+
+-- OAuth 2.1 for the MCP endpoint. Server-side only: no policies, so signed-in
+-- users cannot read these tables directly.
+create table if not exists public.oauth_clients (
+  client_id text primary key,
+  client_secret_hash text,
+  client_name text not null default 'AI tool',
+  redirect_uris text[] not null,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.oauth_codes (
+  code_hash text primary key,
+  client_id text not null,
+  client_name text not null,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  redirect_uri text not null,
+  code_challenge text not null,
+  scope text not null default 'memory',
+  resource text,
+  expires_at timestamptz not null,
+  used_at timestamptz
+);
+create table if not exists public.oauth_grants (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  client_id text not null,
+  api_key_id uuid not null references public.api_keys (id) on delete cascade,
+  refresh_hash text not null unique,
+  refresh_expires_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+alter table public.oauth_clients enable row level security;
+alter table public.oauth_codes enable row level security;
+alter table public.oauth_grants enable row level security;
+
+-- Library of common fixes, the same for everyone. (problem holds the tags
+-- as words, so they count in search.) Filled from
+-- src/library/fixes.ts every time the app starts.
+create table if not exists public.library_fixes (
+  id text primary key,
+  title text not null,
+  error_text text not null default '',
+  error_signature text not null default '',
+  problem text not null default '',
+  fix text not null,
+  tags text[] not null default '{}',
+  updated_at timestamptz not null default now(),
+  search tsvector generated always as (
+    setweight(to_tsvector('english', coalesce(title, '')), 'A') ||
+    setweight(to_tsvector('simple', coalesce(error_signature, '')), 'A') ||
+    setweight(to_tsvector('english', coalesce(problem, '')), 'B') ||
+    setweight(to_tsvector('english', coalesce(fix, '')), 'C')
+  ) stored
+);
+create index if not exists library_search_idx on public.library_fixes using gin (search);
+create index if not exists library_sig_trgm_idx on public.library_fixes using gin (error_signature extensions.gin_trgm_ops);
+alter table public.library_fixes enable row level security;
+drop policy if exists read_all on public.library_fixes;
+create policy read_all on public.library_fixes for select to authenticated using (true);
+
+create or replace function public.search_library(
+  p_query text,
+  p_signature text default null,
+  p_limit int default 3
+) returns table (id text, title text, problem text, error_signature text, fix text, tags text[], score real)
+language sql stable security invoker set search_path = public, extensions as $$
+  -- Stricter than search_lessons: a library entry is general advice, so it
+  -- must look like the same error (trigram similarity of the normalized
+  -- error text) or share most of the meaningful words of the error headline.
+  with q as (
+    select array(select unnest(tsvector_to_array(to_tsvector('english', left(coalesce(p_query, ''), 300)))) limit 16) as lex,
+           coalesce(p_signature, '') as sig
+  ),
+  m as (
+    select f.*,
+           case when q.sig <> '' and f.error_signature <> '' then similarity(f.error_signature, q.sig) else 0 end as sim,
+           (select count(*) from unnest(q.lex) w where f.search @@ quote_literal(w)::tsquery) as hits,
+           greatest(cardinality(q.lex), 1) as total
+      from public.library_fixes f, q
+  )
+  select m.id, m.title, m.problem, m.error_signature, m.fix, m.tags, (m.sim + m.hits::real / m.total)::real as score
+    from m
+   where m.sim >= 0.45
+      or (m.hits >= 3 and m.hits::real / m.total >= 0.6)
+      or (m.sim >= 0.3 and m.hits::real / m.total >= 0.5)
+   order by score desc
+   limit greatest(1, least(coalesce(p_limit, 3), 10))
+$$;
+
+grant select on public.library_fixes to authenticated;
+revoke execute on function public.search_library(text, text, int) from public, anon;
+grant execute on function public.search_library(text, text, int) to authenticated;
+
+insert into public.schema_version (id, version) values (1, 3)
   on conflict (id) do update set version = excluded.version, applied_at = now();

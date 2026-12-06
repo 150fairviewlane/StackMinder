@@ -178,8 +178,8 @@ describe('MCP server', () => {
 
   it('enforces the free plan project limit', async () => {
     const b = await connect(bobKey);
-    await b.callTool({ name: 'save_lesson', arguments: { project: 'One', title: 't', fix: 'f' } });
-    const r = await b.callTool({ name: 'save_lesson', arguments: { project: 'Two', title: 't', fix: 'f' } });
+    for (const project of ['One', 'Two', 'Three']) await b.callTool({ name: 'save_lesson', arguments: { project, title: 't', fix: 'f' } });
+    const r = await b.callTool({ name: 'save_lesson', arguments: { project: 'Four', title: 't', fix: 'f' } });
     expect(r.isError).toBe(true);
     expect(textOf(r)).toMatch(/Upgrade to Builder/);
     await b.close();

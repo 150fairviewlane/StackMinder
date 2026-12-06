@@ -21,6 +21,7 @@ import * as mem from '../core/memory.js';
 import { advanceFixStep, checkRates } from '../core/checkRate.js';
 import { fetchGithubHistory } from '../importers/github.js';
 import { runImport } from '../importers/runner.js';
+import { adoptLibraryFix, searchLibrary } from '../library/library.js';
 import { parseRepo } from '../integrations/github.js';
 import { connectedProviders, deleteSecret, getSecret, saveSecret, type Provider } from '../integrations/secrets.js';
 import { effectivePlan, hasFeature, limitsFor, PlanLimitError } from '../plans.js';
@@ -250,7 +251,17 @@ export function apiRouter(deps: ApiDeps): Router {
 
   r.get('/search', asUser(db, async (req, _res, tx) => {
     const q = z.object({ q: z.string().trim().min(1).max(2000), project: uuid.optional() }).parse(req.query);
-    return { results: await mem.findSimilar(tx, q.q, { projectId: q.project, limit: 10 }) };
+    const results = await mem.findSimilar(tx, q.q, { projectId: q.project, limit: 10 });
+    return { results, library: await searchLibrary(tx, q.q, results.length ? 2 : 3) };
+  }));
+
+  // Copy a library fix into the user's own memory ("Save to my memory").
+  r.post('/library/:id/adopt', asUser(db, async (req, _res, tx, userId) => {
+    const id = z.string().regex(/^(lib:)?[a-z0-9-]{2,80}$/).parse(req.params.id);
+    const b = z.object({ project_id: uuid.nullable().optional() }).parse(req.body ?? {});
+    const lesson = await adoptLibraryFix(tx, userId, id, { projectId: b.project_id ?? null, tool: 'dashboard' });
+    if (!lesson) throw new HttpError(404, 'Library fix not found.');
+    return { lesson };
   }));
 
   r.get('/projects/:id/context-pack', asUser(db, async (req, _res, tx) => {

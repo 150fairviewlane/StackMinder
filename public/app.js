@@ -950,7 +950,7 @@ async function renderAccount() {
     h('h2', 'Plans'),
     billing?.founding_open ? h('div.card', { style: 'background:#FEF3C7;border-color:transparent' }, h('p', h('b', 'Founding members: '), 'Builder for $5/month, locked in for life.')) : null,
     h('div.grid',
-      planCard('free', 'Free', '$0', null, '1 project · 2 connected tools · 500 memories · weekly digest'),
+      planCard('free', 'Free', '$0', null, '3 projects · 2 connected tools · 500 memories · weekly digest'),
       planCard('builder', 'Builder', '$10/mo', 'or $99 per year', 'Unlimited projects and tools · 10,000 memories · alerts · context packs'),
       planCard('founding', 'Founding member', '$5/mo', 'or $49 per year, locked in for life', 'Everything in Builder, at the founding price'),
       planCard('pro', 'Pro', '$29/mo', null, 'Everything in Builder · 50,000 memories · autopilot: nightly import and weekly lessons pull requests'),

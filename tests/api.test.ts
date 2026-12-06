@@ -81,10 +81,12 @@ describe('dashboard API', () => {
   });
 
   it('explains plan limits with an upgrade hint', async () => {
-    await request(app).post('/api/projects').set(as('alice')).send({ name: 'One' });
-    const second = await request(app).post('/api/projects').set(as('alice')).send({ name: 'Two' });
-    expect(second.status).toBe(402);
-    expect(second.body.upgrade).toBe(true);
+    // Free includes 3 projects, so the cross-project memory shows from day one.
+    for (const name of ['One', 'Two', 'Three']) await request(app).post('/api/projects').set(as('alice')).send({ name }).expect(200);
+    const fourth = await request(app).post('/api/projects').set(as('alice')).send({ name: 'Four' });
+    expect(fourth.status).toBe(402);
+    expect(fourth.body.upgrade).toBe(true);
+    expect(fourth.body.error).toMatch(/3 projects/);
   });
 
   it('validates input', async () => {

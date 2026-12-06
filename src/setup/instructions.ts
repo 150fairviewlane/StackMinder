@@ -3,7 +3,7 @@
 // memory at the right moments. (Tools that read MCP server instructions get
 // the same guidance automatically; the pasted block makes it stick everywhere.) "strong" wording is used when the check rate is low.
 
-export type ToolId = 'replit' | 'claude' | 'chatgpt' | 'lovable' | 'cursor' | 'claude-code' | 'grok' | 'other';
+export type ToolId = 'replit' | 'claude' | 'chatgpt' | 'lovable' | 'cursor' | 'claude-code' | 'codex' | 'grok' | 'other';
 
 export const STANDARD_INSTRUCTION = `Use DejaFixed, my coding playbook and memory:
 1. At the start of every task, call get_project_context with this project's name, and follow its playbook in everything you build.
@@ -25,7 +25,12 @@ These checks are required. Do not call DejaFixed at other times.`;
 export interface ToolSetup {
   id: ToolId;
   name: string;
-  /** How DejaFixed connects (MCP or copy-paste context pack). */
+  /**
+   * One-tap sign-in: the tool opens a DejaFixed approval page and nobody
+   * copies a key. Present for tools whose MCP support includes OAuth.
+   */
+  oauth?: string[];
+  /** How DejaFixed connects with a personal key (fallback, or the only way). */
   connect: string[];
   /** Where to paste the standing instruction. */
   instructionWhere: string;
@@ -38,6 +43,11 @@ export function toolSetups(mcpUrl: string): ToolSetup[] {
       id: 'replit',
       name: 'Replit',
       usesUrlKey: false,
+      oauth: [
+        'In Replit, open Integrations, go to the MCP Servers pane and click "+ Add MCP server".',
+        `Display name: DejaFixed. Server URL: ${mcpUrl}`,
+        'Click "Test & save". Replit opens a DejaFixed page: tap Allow. That is it, no key to copy.',
+      ],
       connect: [
         'In Replit, open Integrations, go to the MCP Servers pane and click "+ Add MCP server".',
         'Display name: DejaFixed.',
@@ -52,6 +62,11 @@ export function toolSetups(mcpUrl: string): ToolSetup[] {
       id: 'claude',
       name: 'Claude',
       usesUrlKey: true,
+      oauth: [
+        'On claude.ai (web or desktop app), open Customize, then Connectors, and click "Add custom connector".',
+        `Name: DejaFixed. Remote MCP server URL: ${mcpUrl}`,
+        'Click Add, then Connect. A DejaFixed page opens: tap Allow. It then works in the Claude iPhone and iPad apps too.',
+      ],
       connect: [
         'On claude.ai (web or desktop app), open Customize, then Connectors, and click "Add custom connector".',
         'Name: DejaFixed.',
@@ -66,6 +81,11 @@ export function toolSetups(mcpUrl: string): ToolSetup[] {
       id: 'chatgpt',
       name: 'ChatGPT',
       usesUrlKey: true,
+      oauth: [
+        'In ChatGPT on the web, open chatgpt.com/plugins, click +, then "Add custom MCP server".',
+        `Name: DejaFixed. Server URL: ${mcpUrl}. Authentication: OAuth.`,
+        'Create it, then install it. A DejaFixed page opens: tap Allow.',
+      ],
       connect: [
         'In ChatGPT on the web, open chatgpt.com/plugins, click +, then "Add custom MCP server".',
         'Name: DejaFixed. Description: Shared memory of past errors and fixes.',
@@ -79,6 +99,11 @@ export function toolSetups(mcpUrl: string): ToolSetup[] {
       id: 'lovable',
       name: 'Lovable',
       usesUrlKey: true,
+      oauth: [
+        'In Lovable, open Connectors, click "Add custom", then choose "MCP server".',
+        `Server name: DejaFixed. Server URL: ${mcpUrl}. Authentication: OAuth.`,
+        'Click "Add server". A DejaFixed page opens: tap Allow.',
+      ],
       connect: [
         'In Lovable, open Connectors, click "Add custom", then choose "MCP server".',
         'Server name: DejaFixed. Keep "Direct connection".',
@@ -92,6 +117,10 @@ export function toolSetups(mcpUrl: string): ToolSetup[] {
       id: 'cursor',
       name: 'Grok Build (Cursor)',
       usesUrlKey: false,
+      oauth: [
+        `Edit ~/.cursor/mcp.json and paste: {"mcpServers":{"dejafixed":{"url":"${mcpUrl}"}}}`,
+        'Open Customize, then MCP. Next to DejaFixed click "Connect" (or "Needs login"). A DejaFixed page opens in your browser: click Allow.',
+      ],
       connect: [
         'Grok Build is the new name of Cursor. Open Customize in the sidebar, then MCP, and add a server, or edit the file ~/.cursor/mcp.json (all projects) or .cursor/mcp.json (one project).',
         `Paste: {"mcpServers":{"dejafixed":{"url":"${mcpUrl}","headers":{"Authorization":"Bearer YOUR_KEY"}}}}`,
@@ -103,11 +132,32 @@ export function toolSetups(mcpUrl: string): ToolSetup[] {
       id: 'claude-code',
       name: 'Claude Code',
       usesUrlKey: false,
+      oauth: [
+        `In a terminal: claude mcp add --transport http --scope user dejafixed ${mcpUrl}`,
+        'Start claude, type /mcp, pick dejafixed and choose Authenticate. A DejaFixed page opens in your browser: click Allow.',
+      ],
       connect: [
         `In a terminal: claude mcp add --transport http --scope user dejafixed ${mcpUrl} --header "Authorization: Bearer YOUR_KEY"`,
         'Check it with: claude mcp list (DejaFixed should say connected).',
       ],
       instructionWhere: 'Claude Code: paste it into ~/.claude/CLAUDE.md (every project) or the project\'s CLAUDE.md.',
+    },
+    {
+      id: 'codex',
+      name: 'Codex',
+      usesUrlKey: false,
+      oauth: [
+        `In a terminal: codex mcp add dejafixed --url ${mcpUrl}`,
+        'Then: codex mcp login dejafixed. A DejaFixed page opens in your browser: click Allow.',
+        'The Codex app, the Codex command line and the Codex editor extension share this setting, so do it once.',
+      ],
+      connect: [
+        'Open ~/.codex/config.toml (create it if it does not exist) and add:',
+        `[mcp_servers.dejafixed]\nurl = "${mcpUrl}"\nbearer_token_env_var = "DEJAFIXED_KEY"`,
+        'Set the key once in your shell profile (for example ~/.zshrc): export DEJAFIXED_KEY=YOUR_KEY',
+        'Restart Codex. Type /mcp in Codex to see DejaFixed and its tools.',
+      ],
+      instructionWhere: 'Codex: paste it into ~/.codex/AGENTS.md (every project) or the AGENTS.md at the top of the project.',
     },
     {
       id: 'grok',

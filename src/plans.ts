@@ -11,7 +11,7 @@ export interface PlanLimits {
 const UNLIMITED = Number.MAX_SAFE_INTEGER;
 
 export const PLAN_LIMITS: Record<Plan, PlanLimits> = {
-  free: { projects: 1, tools: 2, memories: 500 },
+  free: { projects: 3, tools: 2, memories: 500 },
   builder: { projects: UNLIMITED, tools: UNLIMITED, memories: 10_000 },
   founding: { projects: UNLIMITED, tools: UNLIMITED, memories: 10_000 },
   pro: { projects: UNLIMITED, tools: UNLIMITED, memories: 50_000 },
