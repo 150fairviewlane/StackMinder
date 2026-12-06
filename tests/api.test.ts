@@ -110,7 +110,12 @@ describe('dashboard API', () => {
 
   it('gives copy-ready setup text for each tool', async () => {
     const s = await request(app).get('/api/setup').set(as('alice'));
-    expect(s.body.tools.map((t: { id: string }) => t.id)).toEqual(['replit', 'claude', 'chatgpt', 'lovable', 'cursor', 'claude-code', 'grok']);
+    expect(s.body.tools.map((t: { id: string }) => t.id)).toEqual(['replit', 'claude', 'chatgpt', 'lovable', 'cursor', 'claude-code', 'codex', 'grok']);
+    const codex = s.body.tools.find((t: { id: string }) => t.id === 'codex');
+    expect(codex.oauth.join(' ')).toMatch(/codex mcp add dejafixed --url http.*\/mcp/);
+    expect(codex.connect.join(' ')).toMatch(/bearer_token_env_var = "DEJAFIXED_KEY"/);
+    // Tools with one-tap sign-in list those steps (no key to copy).
+    expect(s.body.tools.filter((t: { oauth?: string[] }) => t.oauth).map((t: { id: string }) => t.id)).toEqual(['replit', 'claude', 'chatgpt', 'lovable', 'cursor', 'claude-code', 'codex']);
     expect(s.body.instructions.standard).toMatch(/get_project_context/);
     expect(s.body.fix_ladder.map((f: { key: string }) => f.key)).toEqual([
       'reconnect', 'reinstall_instruction', 'upgrade_wording', 'push_mode', 'context_pack', 'habit_nudge',
