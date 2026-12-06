@@ -80,11 +80,13 @@ Click **Run** once. The console should say `DejaFixed is running on port 3000`. 
 
 1. In Supabase: **Authentication**, then **URL Configuration**.
 2. **Site URL**: your published address (same as `APP_URL`).
-3. **Redirect URLs**: add your published address, and also the Replit preview address if you want to sign in while editing.
+3. **Redirect URLs**: add your published address, and also `https://YOUR-APP/oauth/authorize**` (the one-tap sign-in page for AI tools), and the Replit preview address if you want to sign in while editing.
 4. Optional, nicer on iPad: **Authentication**, **Emails**, **Magic Link** template: add the line `Your code: {{ .Token }}`. Then you can type the 6-digit code on the sign-in page instead of opening the link.
 5. Open your published address, type your email, and sign in with the emailed link or code.
 
 ## Step 7. Connect DejaFixed to Replit (as an MCP server)
+
+**One tap (no key):** add the server address `https://YOUR-APP/mcp` with no header. Replit (and Claude, ChatGPT, Lovable, Grok Build, Claude Code and Codex) will open DejaFixed's sign-in page; sign in, press **Allow**, done. The tool gets a key that renews itself and shows as "signed in with one tap" on the Setup page, where you can disconnect it. If a tool doesn't offer sign-in, use a key as below.
 
 1. In DejaFixed, open **Setup**, pick the **Replit** tab, and click **Create Replit key**. Copy the key right away (it is shown only once). It starts with `dfx_`.
 2. In Replit, open **Integrations**, go to the **MCP Servers** pane, click **+ Add MCP server**.
@@ -126,10 +128,35 @@ Open **Playbook** in the dashboard and do one of these, or both:
 You can skip this: the playbook also fills up as you correct your agents.
 
 ### Import past fixes
-On a project's page, use **From GitHub** (commits, `replit.md`, `.agents/memory`), **From Lovable** or **From Sentry**. First add the connection on the **Integrations** page:
+On a project's page, use **From GitHub** (commits, `replit.md`, `.agents/memory`), **From Lovable** or **From Sentry** (or the live sources below). First add the connection on the **Integrations** page:
 - GitHub: a fine-grained personal access token with *Contents: read* (add *Contents: write* and *Pull requests: write* if you want push mode).
 - Lovable: click **Connect Lovable** and approve.
 - Sentry: an auth token with `event:read`, `project:read`, `org:read`, plus your organization and project slugs.
+
+### Watch your live app (Supabase, Vercel, Stripe, GitHub Actions)
+DejaFixed can read real errors from the services your app runs on and tell you when one already has a known fix. Add the connection on **Integrations**, then fill in the project's **Settings**:
+- **Supabase:** a personal access token (supabase.com > Account > Access Tokens, starts with `sbp_`) and the project ref (the `xxxx` in `xxxx.supabase.co`). Reads the last 24 hours of API, database, auth and function errors, plus Supabase's security advisor warnings.
+- **Vercel:** an access token (vercel.com > Account Settings > Tokens) and the project name (plus team slug if the project is in a team). Reads failed builds and runtime errors.
+- **Stripe:** a **restricted** key (`rk_...`) with *read* access to Events, Webhook Endpoints and PaymentIntents. Reads failed webhook deliveries, disabled webhooks and payment errors caused by code (not ordinary card declines). Secret keys work too, but a restricted key is safer.
+- **GitHub Actions:** uses your GitHub connection; add *Actions: Read* to the fine-grained token and tick **Watch GitHub Actions** in project settings. Reads failed workflow runs.
+
+Use the **Check now** buttons on a project page, or let Pro autopilot check once a day. Errors that match a known fix (yours or the built-in library) become an alert with a **Copy prompt to fix it** button. New errors are saved as open problems.
+
+### Alert inbox (forward failure emails)
+Each project can have its own address like `fix-a1b2c3d4@inbox.dejafixed.com`. Forward or auto-forward failure emails there (Supabase, Vercel, Netlify, Stripe, GitHub, Sentry, uptime monitors...). No keys needed. To switch it on once for the whole app:
+1. Set up an inbound email provider (Resend Inbound recommended; Postmark also works) on a subdomain such as `inbox.dejafixed.com`, including its MX record.
+2. Point its inbound webhook to `https://YOUR-APP/webhooks/inbound-email/<INBOUND_WEBHOOK_SECRET>`.
+3. Set `INBOUND_EMAIL_DOMAIN`, `INBOUND_WEBHOOK_SECRET` and (Resend) `RESEND_INBOUND_SIGNING_SECRET`. Resend also needs `RESEND_API_KEY` to fetch the email body.
+Until `INBOUND_EMAIL_DOMAIN` is set, the inbox card says it is not switched on yet.
+
+### Built-in fixes library
+About 110 common errors that vibe coders hit (Supabase row-level security, Stripe webhooks, CORS, env vars, Vercel builds, OpenAI limits, Git...) ship with the app, so a brand-new account already gets answers. Agents see library answers marked as "from the DejaFixed library"; when one works it is saved into the person's own memory. The library loads itself on every start (`src/library/fixes.ts`).
+
+### Privacy, terms and account deletion
+`/privacy` and `/terms` are **drafts** with [bracketed] placeholders. Have them reviewed by a lawyer and fill in your company details before launch. **Account > Delete my account** cancels any subscription and deletes everything. Set `SUPABASE_SERVICE_ROLE_KEY` so deletion goes through Supabase's admin API (without it, the database user is deleted directly, which also works on Supabase).
+
+### Secrets are hidden before saving
+Everything saved (lessons, rules, imports, fix notes, playbook drafts) is scanned first. API keys, tokens, passwords in database addresses, card numbers, emails and phone numbers are replaced with `[REDACTED:kind]`.
 
 ### Push lessons into your project files
 On a project's page, **Push lessons into the project** opens a GitHub pull request that adds your lessons to `replit.md`, `AGENTS.md` or `CLAUDE.md`. Nothing changes until you merge it on GitHub. For Lovable it updates project knowledge.

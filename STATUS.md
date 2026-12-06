@@ -1,10 +1,10 @@
 # DejaFixed: build status
 
-**Updated:** December 6, 2026: coding playbook added (see "Run 3" below).
-**Earlier:** December 5, 2026, end of the second overnight run.
-**Result:** Phase 1 is built and hardened, three Phase 2 features are built (semantic search, team workspaces, Pro autopilot), and DejaFixed is now a coding playbook as well as a bug memory. **133 automated tests** pass against a real Postgres database (with pgvector), and **31 browser checks** pass in headless Chrome at iPad and phone sizes. Nothing has been pushed to GitHub or deployed yet.
+**Updated:** December 6, 2026, evening: pre-launch fixes and live-error sources (see "Run 4" below).
+**Earlier:** December 6 (coding playbook), December 5 (Phase 1 and hardening).
+**Result:** Phase 1 is built and hardened, three Phase 2 features are built, DejaFixed is a coding playbook as well as a bug memory, and the pre-launch gaps from the product audit are closed in code. **182 automated tests** pass against a real Postgres database (with pgvector), and **42 browser checks** pass in headless Chrome at iPad and phone sizes. Nothing has been pushed to GitHub or deployed yet.
 
-Where the code is: the attached `dejafixed.zip` (also in the project files folder `dejafixed/`). It includes the full git history (24 commits). Every judgment call is in `DECISIONS.md`.
+Where the code is: the attached `dejafixed.zip` (also in the project files folder `dejafixed/`). It includes the full git history (32 commits). Every judgment call is in `DECISIONS.md`.
 
 ## What's done and how it was tested
 
@@ -54,7 +54,26 @@ Where the code is: the attached `dejafixed.zip` (also in the project files folde
 | Draft from your best project | Reads a GitHub repo (or Lovable project knowledge) and suggests rules for you to keep, edit or drop. Drafts are hidden from agents until kept. | Tests with a simulated GitHub |
 | Everywhere else | Context pack, push mode (replit.md / AGENTS.md / CLAUDE.md), Lovable knowledge and export now carry the playbook, grouped by section. Onboarding has an optional "set up your playbook" step. | Existing and new tests |
 
-Now **133 automated tests** and **31 browser checks** pass. The MCP server has 9 tools (was 7).
+The MCP server has 9 tools (was 7).
+
+### Run 4: pre-launch fixes and live-error sources (Dec 6)
+
+| Piece | What it means for you | Tested how |
+|-------|-----------------------|-----------|
+| Secrets hidden before saving | API keys, passwords, tokens, card numbers, emails and phone numbers are replaced with `[REDACTED]` before anything is stored, from every tool and import. | 20+ tests with real-looking keys from 25 services |
+| One-tap sign-in for AI tools | Add `https://YOUR-APP/mcp`, tap Allow, done. No key to copy, no key inside the address. Works for Replit, Claude, ChatGPT, Lovable, Grok Build, Claude Code and Codex. Keys still work as a fallback. | Full sign-in flow with a real MCP client: register, approve, token, refresh, revoke, expired and stolen-code cases |
+| Built-in fixes library (111) | New accounts get answers on day one for common errors (Supabase RLS, Stripe webhooks, CORS, env vars, Vercel builds, OpenAI limits...). If a library fix works, it's saved to the person's own memory. | Tests that real errors match and unrelated text doesn't |
+| Free plan: 3 projects | Was 1. | Plan tests |
+| Codex | On the Setup page and in CONNECTING.md, one tap or key. | Setup tests |
+| Privacy, terms, delete account | Draft privacy and terms pages (for a lawyer to review). Account > Delete my account (type DELETE) cancels billing and erases everything. | Tests that every row is gone and billing is cancelled; browser checks |
+| Supabase errors | Reads the last 24 hours of API, database, auth and function errors plus security warnings. | Simulated Supabase API |
+| Alert inbox | Each project gets an address; forward failure emails from any service there. No keys. | Simulated Resend/Postmark webhooks, signature check |
+| Vercel errors | Failed builds and runtime errors. | Simulated Vercel API |
+| Stripe problems | Failed webhook deliveries, disabled webhooks, payment errors caused by code. Restricted key only. | Simulated Stripe API |
+| GitHub Actions | Failed workflow runs, with the failing log lines. Uses the existing GitHub connection. | Simulated GitHub API |
+| Fix card and counter | Every lesson and every live-error alert has **Copy fix prompt** (paste into any AI tool). Overview shows "repeat bugs stopped", and the weekly email leads with it. | API and browser tests, iPad screenshots |
+
+Live errors only link to a remembered fix on a strong match; anything new is saved as an open problem. Pro autopilot now checks the live sources daily.
 
 ## Needs a live check (could not be tested for real from here)
 
@@ -73,12 +92,31 @@ These were built from each service's official docs and tested with simulated res
 11. **Scheduled jobs on Autoscale** via Supabase pg_cron: alerts, digest and autopilot (README).
 12. **Rate limits behind Replit's proxy:** confirm visitors get separate limits (`TRUST_PROXY=1`).
 
+New from run 4:
+
+13. **One-tap sign-in with each tool:** Claude, ChatGPT, Replit, Lovable, Grok Build, Claude Code, Codex. Confirm each opens the DejaFixed page, Allow works, and the tool keeps working after an hour (token refresh). Add `https://YOUR-APP/oauth/authorize**` to Supabase redirect URLs first.
+14. **Supabase logs:** one import with a real access token; confirm the log column and source names match (the endpoint changed in September 2026).
+15. **Vercel:** one import with a real token; confirm the shape of build error events.
+16. **Stripe:** create a restricted key (read: Events, Webhook Endpoints, PaymentIntents) and run one check in test mode.
+17. **GitHub Actions:** a fine-grained token with *Actions: Read* on a repo with a failed run.
+18. **Alert inbox:** Resend Inbound on a subdomain (MX record), webhook URL and signing secret; forward one real failure email. Confirm the endpoint for fetching the email body.
+19. **Delete account** on the real Supabase project with `SUPABASE_SERVICE_ROLE_KEY` set.
+
+## Things only you can do
+
+- Create the GitHub repo and ask me to push.
+- Deploy (README steps 1 to 7) and run the live checks above.
+- Have a lawyer review `/privacy` and `/terms` and fill in the [bracketed] company details.
+- Pick an inbound email provider (Resend recommended), add the MX record for e.g. `inbox.dejafixed.com`, and set `INBOUND_EMAIL_DOMAIN`, `INBOUND_WEBHOOK_SECRET`, `RESEND_INBOUND_SIGNING_SECRET`.
+- Set `SUPABASE_SERVICE_ROLE_KEY` in Replit Secrets (for account deletion).
+- No OAuth apps need registering: AI tools register themselves with DejaFixed.
+
 ## What's left / suggested next
 
 - Push the code to `150fairviewlane/dejafixed` (waiting for you to create the repo).
 - Do the live checks above, in the order of the README.
 - Pre-launch checks from the brief: dejafix.com registration date, USPTO trademark search, buy dejafixed.com.
-- Ideas not built yet: OAuth sign-in for MCP connectors instead of keys (Claude and ChatGPT both prefer it); GitHub sign-in instead of pasted tokens; rate limits shared across instances (today they are per instance, fine for one Replit deployment); smarter "outdated lesson" detection; a team activity feed.
+- Ideas not built yet (from the audit): Lovable Cloud logs, Netlify/Render/Railway, PostHog, Firebase, Resend bounces; a Claude Code plugin with hooks; Copilot instructions; GitHub sign-in instead of pasted tokens; rate limits shared across instances (today they are per instance, fine for one Replit deployment); smarter "outdated lesson" detection; a team activity feed.
 
 ## How to resume or re-run the tests
 

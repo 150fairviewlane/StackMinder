@@ -1,6 +1,6 @@
 # Connecting your AI tools to DejaFixed
 
-Checked against each product's own help pages on **December 5, 2026**. These products change their menus often. If a step does not match what you see, look for the words "MCP", "Connectors" or "Custom connector".
+Checked against each product's own help pages on **December 5, 2026** (Codex and one-tap sign-in added December 6). These products change their menus often. If a step does not match what you see, look for the words "MCP", "Connectors" or "Custom connector".
 
 Every tool needs two things:
 1. **A connection.** Create one key per tool on DejaFixed's **Setup** page. Each key is shown once. Use a separate key for each tool, so the check-rate panel can tell them apart and you can disconnect one without touching the others.
@@ -18,7 +18,9 @@ Tell me in one short line when you follow a playbook rule or use a remembered fi
 
 Below, `https://YOUR-APP/mcp` means your published address plus `/mcp` (the Setup page shows it filled in), and `dfx_...` is your key.
 
-**Two ways to send the key.** Tools that let you add a header (Replit, Grok Build/Cursor, Claude Code) send `Authorization: Bearer dfx_...`. Tools that only take an address (Claude, ChatGPT, Lovable, Grok) use the address with the key on the end: `https://YOUR-APP/mcp/dfx_...`. Treat that whole address like a password.
+**Easiest: one tap, no key.** Replit, Claude, ChatGPT, Lovable, Grok Build, Claude Code and Codex can sign in to DejaFixed themselves. Add the plain address `https://YOUR-APP/mcp`, choose OAuth (or leave authentication on its default), and when a DejaFixed page opens, tap **Allow**. Nothing to copy. The connection renews itself and appears on the Setup page as "signed in with one tap", where you can disconnect it. One-tap steps for each tool are on the Setup page (shown by default; "Use a key instead" shows the key steps below). **Needs a live check** with each tool.
+
+**Two ways to send a key (if you don't use one tap).** Tools that let you add a header (Replit, Grok Build/Cursor, Claude Code) send `Authorization: Bearer dfx_...`. Tools that only take an address (Claude, ChatGPT, Lovable, Grok) use the address with the key on the end: `https://YOUR-APP/mcp/dfx_...`. Treat that whole address like a password.
 
 ---
 
@@ -79,6 +81,20 @@ claude mcp list
 ```
 Instruction: `~/.claude/CLAUDE.md` (every project) or the project's `CLAUDE.md`. Push mode can also write lessons into `CLAUDE.md` through a pull request.
 
+## Codex (app, command line and editor extension)
+One tap:
+```bash
+codex mcp add dejafixed --url https://YOUR-APP/mcp
+codex mcp login dejafixed
+```
+With a key instead, add to `~/.codex/config.toml`:
+```toml
+[mcp_servers.dejafixed]
+url = "https://YOUR-APP/mcp"
+bearer_token_env_var = "DEJAFIXED_KEY"
+```
+and set `export DEJAFIXED_KEY=dfx_...` in your shell profile. The Codex app, CLI and IDE extension share this file, so set it up once. Type `/mcp` in Codex to check. Instruction: `~/.codex/AGENTS.md` (every project) or the project's `AGENTS.md`. Push mode can write lessons into `AGENTS.md`.
+
 ## Grok (chat)
 1. Open **grok.com/connectors**, click **New Connector**, then **Custom**.
 2. MCP server URL: the address with your Grok key on the end.
@@ -93,6 +109,7 @@ Open the project in DejaFixed and tap **Copy context pack**, then paste it at th
 
 | What you see | What to do |
 |---|---|
+| One-tap sign-in page says "can't use this sign-in link" | The tool sent an address DejaFixed doesn't accept. Remove the connector and add it again with exactly `https://YOUR-APP/mcp`. If it persists, use a key instead. |
 | "401" or "invalid key" | The key was removed or mistyped. Create a new key on Setup and paste it again. With a header, check it reads `Bearer ` (with a space) before the key. |
 | "429" / "too many requests" | The tool is calling DejaFixed in a loop. It recovers by itself within a minute. If it keeps happening, re-paste the standing instruction (it says to check only at three moments). |
 | Tool connects but never checks memory | Look at the check-rate panel and use **Fix it**: stronger wording, push mode, context pack. |
