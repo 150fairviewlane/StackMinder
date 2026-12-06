@@ -1,6 +1,8 @@
 // The DejaFixed MCP server: the tools every AI coding agent sees.
-// Tool descriptions are written to tell the agent WHEN to check memory:
-// at the start of a task, when an error appears, and after a fix works.
+// DejaFixed is the user's coding playbook (how they like things built) plus
+// their memory of past bugs and fixes. Tool descriptions tell the agent WHEN
+// to check: at the start of a task, before building something new, when an
+// error appears, after a fix works, and when the user corrects the agent.
 
 import { McpServer, type CallToolResult } from '@modelcontextprotocol/server';
 import { z } from 'zod';
@@ -16,11 +18,14 @@ export interface McpUserContext {
   tool: string;
 }
 
-export const SERVER_INSTRUCTIONS = `DejaFixed is the user's shared memory of past bugs and fixes across all their projects and AI tools.
-Check it at three moments only:
-1. At the start of a task: call get_project_context once.
-2. When an error appears: call find_similar_error with the error text BEFORE trying to fix it yourself.
-3. After a fix works: call save_lesson (or mark_fix_outcome if a remembered fix was used).
+export const SERVER_INSTRUCTIONS = `DejaFixed is the user's coding playbook and memory, shared by all their projects and AI tools. The playbook says how they want things built (stack, folder layout, naming, look and feel, how payments, sign-in and other integrations are set up, guardrails). The memory holds past bugs and the fixes that worked.
+Use it at these moments:
+1. At the start of every task: call get_project_context once, and follow its playbook in everything you build.
+2. Before building something new (a feature, page, integration such as payments, sign-in or email, or a whole new project): call check_playbook with a short description, and build it the way the playbook says.
+3. When an error appears: call find_similar_error with the error text BEFORE trying to fix it yourself.
+4. After a fix works: call save_lesson (or mark_fix_outcome if a remembered fix was used).
+5. When the user corrects how you built something or states a preference ("we always use Tailwind", "put API calls in services/"): ask "Want me to save that to your DejaFixed playbook so every tool follows it?" and if they agree, call save_rule.
+Tell the user in one short line whenever you follow a playbook rule or use a remembered fix, for example "Following your DejaFixed playbook: Stripe Checkout, not a custom card form." At the end of a task where you followed playbook rules, call report_playbook_use with their ids.
 Keep calls to these moments so checks stay fast and cheap.`;
 
 function text(t: string): CallToolResult {
@@ -30,6 +35,28 @@ function text(t: string): CallToolResult {
 function fail(t: string): CallToolResult {
   return { content: [{ type: 'text', text: t }], isError: true };
 }
+
+/** The playbook as agents see it: grouped by section, each rule with a short id. */
+export function formatPlaybook(rules: mem.Rule[], opts: { markScope?: boolean } = {}): string {
+  const out: string[] = [];
+  for (const c of mem.RULE_CATEGORIES) {
+    const rs = rules.filter((r) => r.category === c);
+    if (!rs.length) continue;
+    out.push(`${mem.CATEGORY_LABELS[c]}:`);
+    for (const r of rs) {
+      out.push(
+        `- ${r.rule}${r.reason ? ` (why: ${r.reason})` : ''}${opts.markScope && !r.project_id ? ' [all projects]' : ''} [id:${mem.shortRuleId(r.id)}]`,
+      );
+    }
+  }
+  return out.join('\n');
+}
+
+export const VISIBLE_NOTE =
+  'When you follow one of these rules or use a remembered fix, tell the user in one short line (for example "Following your DejaFixed playbook: ..."). At the end of the task, call report_playbook_use with the ids of the rules you followed.';
+
+const EMPTY_PLAYBOOK =
+  'Playbook: empty so far. If the user corrects how you build or states a preference, offer to save it with save_rule. (They can also pick a starter playbook or build one from their best project on the DejaFixed Playbook page.)';
 
 function fmtDate(d: string | Date): string {
   return new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -88,7 +115,7 @@ const projectArg = z
 
 export function buildMcpServer(ctx: McpUserContext): McpServer {
   const server = new McpServer(
-    { name: 'dejafixed', version: '0.1.0', title: 'DejaFixed memory' },
+    { name: 'dejafixed', version: '0.2.0', title: 'DejaFixed playbook and memory' },
     { instructions: SERVER_INSTRUCTIONS },
   );
 
@@ -97,7 +124,7 @@ export function buildMcpServer(ctx: McpUserContext): McpServer {
     {
       title: 'Get project context',
       description:
-        'Call ONCE at the start of every task. Returns the standing rules, the most useful past lessons and any open warnings for this project, so you avoid repeating old mistakes.',
+        'Call ONCE at the start of every task. Returns the user\'s coding playbook for this project (stack, folder layout, naming, look and feel, integrations, guardrails), the most useful past lessons and any open warnings. Follow the playbook in everything you build so this project stays consistent with the user\'s other projects.',
       inputSchema: z.object({ project: z.string().min(1).max(120).describe('Project name') }),
       annotations: { readOnlyHint: true },
     },
@@ -107,11 +134,15 @@ export function buildMcpServer(ctx: McpUserContext): McpServer {
         if (!p) {
           const all = await mem.listProjects(tx);
           await mem.logCheck(tx, ctx.userId, { tool: ctx.tool, mcpTool: 'get_project_context', moment: 'task_start', query: project });
-          const rules = await mem.listRules(tx, null);
+          const rules = (await mem.listRules(tx, null)).filter((r) => !r.project_id);
           return text(
-            `No project named "${project}" in memory yet. It will be created the first time you save a lesson for it.` +
-              (all.length ? `\nKnown projects: ${all.map((x) => x.name).join(', ')}` : '') +
-              (rules.length ? `\n\nRules for all projects:\n${rules.map((r) => `- ${r.rule}`).join('\n')}` : ''),
+            [
+              `No project named "${project}" in memory yet. It will be created the first time you save a lesson or rule for it.` +
+                (all.length ? `\nKnown projects: ${all.map((x) => x.name).join(', ')}` : ''),
+              rules.length
+                ? `Playbook for all projects (follow it, especially when setting up a new project):\n${formatPlaybook(rules)}\n\n${VISIBLE_NOTE}`
+                : EMPTY_PLAYBOOK,
+            ].join('\n\n'),
           );
         }
         const c = await mem.getProjectContext(tx, p);
@@ -125,8 +156,8 @@ export function buildMcpServer(ctx: McpUserContext): McpServer {
         const parts = [`Project: ${p.name}${p.description ? ` (${p.description})` : ''}`];
         parts.push(
           c.rules.length
-            ? `Rules to follow:\n${c.rules.map((r) => `- ${r.rule}${r.reason ? ` (why: ${r.reason})` : ''}`).join('\n')}`
-            : 'Rules to follow: none saved yet.',
+            ? `Playbook (follow it in everything you build):\n${formatPlaybook(c.rules, { markScope: true })}`
+            : EMPTY_PLAYBOOK,
         );
         if (c.alerts.length) parts.push(`Warnings:\n${c.alerts.map((a) => `- ${a.title}`).join('\n')}`);
         parts.push(
@@ -134,7 +165,51 @@ export function buildMcpServer(ctx: McpUserContext): McpServer {
             ? `Past lessons (most useful first):\n${DATA_NOTE}\n${c.lessons.map((l, i) => formatLesson(l, i)).join('\n')}`
             : 'Past lessons: none yet.',
         );
-        parts.push('If an error appears during this task, call find_similar_error before fixing it.');
+        parts.push(
+          [
+            c.rules.length ? VISIBLE_NOTE : null,
+            'Before building a new feature, page or integration, call check_playbook. If an error appears, call find_similar_error before fixing it.',
+          ]
+            .filter(Boolean)
+            .join('\n'),
+        );
+        return text(parts.join('\n\n'));
+      }),
+  );
+
+  server.registerTool(
+    'check_playbook',
+    {
+      title: 'Check the playbook before building',
+      description:
+        'Call BEFORE you build something new: a feature, a page or screen, an integration (payments, sign-in, email, database, AI) or a whole new project. Describe it in a few words. Returns the user\'s rules for building it and lessons from the last time something similar was built, so it matches their other projects.',
+      inputSchema: z.object({
+        what: z.string().min(1).max(500).describe('What you are about to build, e.g. "Stripe subscription checkout" or "settings page"'),
+        project: projectArg,
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ what, project }) =>
+      run(ctx, async (tx) => {
+        const p = await mem.findProject(tx, project);
+        const rules = await mem.rulesForTopic(tx, what, p?.id);
+        const lessons = await mem.findSimilar(tx, what, { projectId: p?.id, limit: 3 });
+        await mem.logCheck(tx, ctx.userId, {
+          tool: ctx.tool,
+          mcpTool: 'check_playbook',
+          moment: 'before_build',
+          projectId: p?.id,
+          query: what,
+          resultCount: rules.length + lessons.length,
+        });
+        const parts: string[] = [];
+        parts.push(
+          rules.length
+            ? `Playbook rules for "${what}":\n${formatPlaybook(rules, { markScope: true })}`
+            : `No playbook rules about "${what}" yet. Build it in the style of the rest of the project. If the user corrects your approach, offer to save it with save_rule.`,
+        );
+        if (lessons.length) parts.push(`Past lessons that may matter:\n${DATA_NOTE}\n${lessons.map((l, i) => formatLesson(l, i)).join('\n')}`);
+        if (rules.length) parts.push(VISIBLE_NOTE);
         return text(parts.join('\n\n'));
       }),
   );
@@ -264,8 +339,8 @@ export function buildMcpServer(ctx: McpUserContext): McpServer {
   server.registerTool(
     'list_rules',
     {
-      title: 'List standing rules',
-      description: 'List the standing rules the user wants followed, for one project or for all projects.',
+      title: 'List the playbook',
+      description: 'List the user\'s whole playbook (every rule, grouped by section) for one project or for all projects. get_project_context already includes it, so this is rarely needed.',
       inputSchema: z.object({ project: projectArg }),
       annotations: { readOnlyHint: true },
     },
@@ -280,33 +355,65 @@ export function buildMcpServer(ctx: McpUserContext): McpServer {
           projectId: p?.id,
           resultCount: rules.length,
         });
-        if (!rules.length) return text('No rules saved yet.');
-        return text(
-          rules
-            .map((r) => `- ${r.rule}${r.reason ? ` (why: ${r.reason})` : ''}${r.project_id ? '' : ' [all projects]'}`)
-            .join('\n'),
-        );
+        if (!rules.length) return text('No playbook rules saved yet.');
+        return text(formatPlaybook(rules, { markScope: true }));
       }),
   );
 
   server.registerTool(
     'save_rule',
     {
-      title: 'Save a standing rule',
+      title: 'Save a rule to the playbook',
       description:
-        'Save a rule the user wants followed every time (for example "always use pnpm" or "never change the database schema without asking"). Only call when the user states a rule or a mistake keeps repeating.',
+        'Save a rule to the user\'s playbook so every AI tool follows it from now on (for example "Use Tailwind for styling", "Put API calls in src/services", "Never change the database schema without asking"). Call when the user states a preference, when they correct how you built something and agree to save it (ask first: "Want me to save that to your DejaFixed playbook?"), or when a mistake keeps repeating. Write the rule as one plain sentence.',
       inputSchema: z.object({
-        rule: z.string().min(1).max(1000),
-        reason: z.string().max(1000).optional(),
-        project: projectArg.describe('Project name. Leave out to apply the rule to all projects.'),
+        rule: z.string().min(1).max(1000).describe('One plain sentence, e.g. "Use Stripe Checkout, not a custom card form."'),
+        reason: z.string().max(1000).optional().describe('Optional: why, in the user\'s words'),
+        category: z
+          .enum(mem.RULE_CATEGORIES)
+          .optional()
+          .describe('Section: stack, structure (folders), naming, ui (look and feel), integrations, workflow, testing, guardrail (never do this) or general'),
+        project: projectArg.describe('Project name, for a rule that only fits this project. Leave out for a rule that applies to all projects (most preferences).'),
       }),
     },
-    async ({ rule, reason, project }) =>
+    async ({ rule, reason, category, project }) =>
       run(ctx, async (tx) => {
         const p = project ? await mem.ensureProject(tx, ctx.userId, project) : null;
-        const r = await mem.saveRule(tx, ctx.userId, { rule, reason, projectId: p?.id, tool: ctx.tool });
+        const r = await mem.saveRule(tx, ctx.userId, { rule, reason, category, projectId: p?.id, tool: ctx.tool, source: 'agent' });
         await mem.logCheck(tx, ctx.userId, { tool: ctx.tool, mcpTool: 'save_rule', moment: 'other', projectId: p?.id, resultCount: 1 });
-        return text(`Rule saved${p ? ` for ${p.name}` : ' for all projects'}: ${r.rule}`);
+        const where = p ? `for ${p.name}` : 'for all projects';
+        return text(
+          r.created
+            ? `Saved to the playbook ${where} under "${mem.CATEGORY_LABELS[r.category]}": ${r.rule}\nTell the user it is saved and that every connected AI tool will follow it from now on.`
+            : `That rule was already in the playbook ${where}: ${r.rule}`,
+        );
+      }),
+  );
+
+  server.registerTool(
+    'report_playbook_use',
+    {
+      title: 'Report which playbook rules you followed',
+      description:
+        'Call once at the end of a task in which you followed playbook rules, with the ids shown next to them ([id:...]). This shows the user which rules are doing work.',
+      inputSchema: z.object({
+        rule_ids: z.array(z.string().max(40)).min(1).max(40).describe('The ids of the rules you followed'),
+        project: projectArg,
+      }),
+    },
+    async ({ rule_ids, project }) =>
+      run(ctx, async (tx) => {
+        const p = await mem.findProject(tx, project);
+        const used = await mem.markRulesApplied(tx, rule_ids);
+        await mem.logCheck(tx, ctx.userId, {
+          tool: ctx.tool,
+          mcpTool: 'report_playbook_use',
+          moment: 'other',
+          projectId: p?.id,
+          resultCount: used.length,
+        });
+        if (!used.length) return text('No matching rules. Use the ids shown as [id:...] next to each rule.');
+        return text(`Recorded ${used.length} rule${used.length === 1 ? '' : 's'} followed. Thanks.`);
       }),
   );
 

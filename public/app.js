@@ -205,7 +205,8 @@ const routes = {
   '': renderHome,
   memories: renderMemories,
   project: renderProject,
-  rules: renderRules,
+  playbook: renderPlaybook,
+  rules: renderPlaybook,
   setup: renderSetup,
   integrations: renderIntegrations,
   team: renderTeam,
@@ -508,8 +509,8 @@ async function renderProject(id) {
           h('button.btn', { disabled: !(connected.has('github') && p.github_repo), onclick: () => pushMode(p, 'CLAUDE.md') }, 'CLAUDE.md'),
           h('button.btn', { disabled: !(connected.has('lovable') && p.lovable_project_id), onclick: () => pushLovable(p) }, 'Lovable knowledge'))),
       autopilotCard(p, reload)),
-    h('section.stack', h('div.spread', h('h2', 'Rules'), h('a.btn.small', { href: '#/rules' }, 'Manage rules')),
-      rules.length ? h('ul', { style: 'margin:0;padding-left:20px' }, rules.map((r) => h('li', r.rule, r.project_id ? '' : ' (all projects)'))) : h('p.muted.small', 'No rules yet.')),
+    h('section.stack', h('div.spread', h('h2', 'Playbook'), h('a.btn.small', { href: '#/playbook' }, 'Edit playbook')),
+      rules.length ? h('ul', { style: 'margin:0;padding-left:20px' }, rules.map((r) => h('li', r.rule, r.project_id ? '' : ' (all projects)'))) : h('p.muted.small', 'No playbook rules yet. Pick a starter or build one from your best project on the Playbook page.')),
     h('section.stack', h('div.spread', h('h2', `Lessons (${lessons.length})`), h('button.btn.small', { onclick: () => editLesson(null, reload, { project_id: id }) }, 'Add')),
       lessons.length ? lessons.map((l) => lessonCard(l, { onChange: reload })) : h('div.empty', 'No lessons in this project yet.')),
   );
@@ -547,7 +548,7 @@ async function contextPack(p) {
   try {
     const { markdown } = await api(`/projects/${p.id}/context-pack`);
     await copy(markdown, 'Context pack copied');
-    dialog('Context pack', h('div.stack', h('p.small', 'Paste this at the start of a chat in any AI tool (Grok, Gemini, any chat) so it knows this project\'s rules and past fixes.'), h('div.code', { style: 'max-height:50vh;overflow:auto' }, markdown)), () => [h('button.btn.primary', { onclick: () => copy(markdown) }, 'Copy again')]);
+    dialog('Context pack', h('div.stack', h('p.small', 'Paste this at the start of a chat in any AI tool (Grok, Gemini, any chat) so it knows your playbook and past fixes.'), h('div.code', { style: 'max-height:50vh;overflow:auto' }, markdown)), () => [h('button.btn.primary', { onclick: () => copy(markdown) }, 'Copy again')]);
   } catch (err) { showError(err); }
 }
 
@@ -561,31 +562,153 @@ async function pushMode(p, file) {
 }
 
 async function pushLovable(p) {
-  if (!confirm('Add this project\'s rules and top lessons to Lovable project knowledge?')) return;
+  if (!confirm('Add your playbook and this project\'s top lessons to Lovable project knowledge?')) return;
   try { await api(`/projects/${p.id}/push-lovable`, { method: 'POST' }); toast('Lovable knowledge updated'); } catch (err) { showError(err); }
 }
 
 // ---------------------------------------------------------------------------
-// Rules
+// Playbook (how you like things built, plus guardrails)
 // ---------------------------------------------------------------------------
 
-async function renderRules() {
-  const [{ rules }, { projects }] = await Promise.all([api('/rules'), api('/projects')]);
+const SOURCE_LABEL = { manual: 'added by you', agent: 'saved by an AI tool', starter: 'from a starter', import: 'from your project' };
+
+function sectionSelect(categories, value, withAuto) {
+  return h('select',
+    withAuto ? h('option', { value: '' }, 'Pick for me') : null,
+    categories.map((c) => h('option', { value: c.id, selected: c.id === value }, c.label)));
+}
+function projectSelect(projects, value, allLabel = 'All projects') {
+  return h('select', h('option', { value: '' }, allLabel), projects.map((p) => h('option', { value: p.id, selected: p.id === value }, p.name)));
+}
+
+function editRule(r, categories, projects) {
+  const text = h('textarea', { rows: 3 }, r.rule);
+  const section = sectionSelect(categories, r.category);
+  const proj = projectSelect(projects, r.project_id);
+  const reason = h('input', { type: 'text', value: r.reason || '', placeholder: 'Why (optional)' });
+  dialog('Edit rule', h('div.stack', h('label', 'Rule', text), h('div.row', h('label', { style: 'flex:1 1 180px' }, 'Section', section), h('label', { style: 'flex:1 1 180px' }, 'Applies to', proj)), h('label', 'Why', reason)), (close) => [
+    h('button.btn.primary', { onclick: async () => {
+      try {
+        await api(`/rules/${r.id}`, { method: 'PATCH', body: { rule: text.value, category: section.value, project_id: proj.value || null, reason: reason.value || null } });
+        close(); toast('Rule updated'); renderPlaybook();
+      } catch (err) { showError(err); }
+    } }, 'Save'),
+  ]);
+}
+
+function draftReview(drafts, categories) {
+  const label = Object.fromEntries(categories.map((c) => [c.id, c.label]));
+  const boxes = drafts.map((d) => ({ d, box: h('input', { type: 'checkbox', checked: true }) }));
+  const submit = async (keepAll) => {
+    const keep = boxes.filter((b) => keepAll !== false && b.box.checked).map((b) => b.d.id);
+    const discard = boxes.filter((b) => !keep.includes(b.d.id)).map((b) => b.d.id);
+    try {
+      const r = await api('/playbook/review', { method: 'POST', body: { keep, discard } });
+      toast(r.kept ? `${r.kept} rule${r.kept === 1 ? '' : 's'} added to your playbook` : 'Suggestions cleared');
+      renderPlaybook();
+    } catch (err) { showError(err); }
+  };
+  return h('section.card.brand.stack',
+    h('h2', `Review ${drafts.length} suggested rule${drafts.length === 1 ? '' : 's'}`),
+    h('p.small', 'DejaFixed read your project and found these habits. Untick anything you don\'t want. Your AI tools only see the ones you keep, and you can edit any rule later.'),
+    h('div.stack', { style: 'gap:4px' }, boxes.map(({ d, box }) => h('label.check', { style: 'align-items:flex-start' }, box,
+      h('span', h('span', d.rule), h('span.tiny.muted', { style: 'display:block' }, [label[d.category], d.project_id ? 'this project only' : 'all projects', d.reason].filter(Boolean).join(' · ')))))),
+    h('div.row', h('button.btn.primary', { onclick: () => submit() }, 'Keep the ticked rules'), h('button.btn', { onclick: () => submit(false) }, 'Discard all')));
+}
+
+function draftFromProject(projects) {
+  const source = h('select', h('option', { value: 'github' }, 'A GitHub repository'), h('option', { value: 'lovable' }, 'A Lovable project'));
+  const withRepo = projects.filter((p) => p.github_repo);
+  const repo = h('input', { type: 'text', placeholder: 'yourname/your-best-app', value: withRepo[0]?.github_repo || '' });
+  const lovableProjects = projects.filter((p) => p.lovable_project_id);
+  const lovableSel = h('select', lovableProjects.length ? lovableProjects.map((p) => h('option', { value: p.id }, p.name)) : h('option', { value: '' }, 'No project has a Lovable id yet'));
+  const scope = projectSelect(projects, '', 'All my projects');
+  const repoRow = h('label', 'Repository', repo);
+  const lovRow = h('label', 'Lovable project', lovableSel);
+  const sync = () => { repoRow.hidden = source.value !== 'github'; lovRow.hidden = source.value !== 'lovable'; };
+  source.addEventListener('change', sync); sync();
+  const go = h('button.btn.primary', { onclick: async () => {
+    go.disabled = true; go.textContent = 'Reading your project...';
+    try {
+      const body = source.value === 'github'
+        ? { source: 'github', repo: repo.value, project_id: scope.value || undefined, scope: scope.value ? 'project' : 'all' }
+        : { source: 'lovable', project_id: lovableSel.value || scope.value || undefined, scope: scope.value ? 'project' : 'all' };
+      const r = await api('/playbook/draft', { method: 'POST', body });
+      toast(r.drafts.length ? `Found ${r.drafts.length} habits to review` : 'Nothing new found in that project');
+      renderPlaybook();
+    } catch (err) { showError(err); go.disabled = false; go.textContent = 'Draft my playbook'; }
+  } }, 'Draft my playbook');
+  return h('div.card.stack',
+    h('h3', 'Build it from your best project'),
+    h('p.small.muted', 'Point DejaFixed at the project you like most. It reads the setup (not your data) and suggests rules for you to approve. About a minute.'),
+    h('label', 'Read from', source), repoRow, lovRow,
+    h('label', 'Use the rules for', scope),
+    h('div', go),
+    h('p.tiny.muted', 'GitHub needs to be connected on the Integrations page first.'));
+}
+
+function starterCard(s, projects) {
+  const applied = s.applied_to.length > 0;
+  const scope = projectSelect(projects, '', 'All my projects');
+  return h('div.card.stack',
+    h('div.spread', h('h3', s.name), applied ? h('span.pill.ok', 'Added') : null),
+    h('p.small.muted', s.summary),
+    h('div.tags', s.fits.map((f) => h('span.pill.gray', f))),
+    h('details', h('summary', { style: 'cursor:pointer;min-height:var(--tap);display:flex;align-items:center;font-weight:600' }, `See the ${s.rules.length} rules`),
+      h('ul.small', { style: 'margin:0;padding-left:20px' }, s.rules.map((r) => h('li', r.rule)))),
+    applied
+      ? h('div', h('button.btn.small.danger', { onclick: async () => {
+          if (!confirm(`Remove the ${s.name} rules from your playbook? Rules you added yourself stay.`)) return;
+          for (const pid of s.applied_to) await api(`/playbook/starters/${s.id}${pid ? `?project_id=${pid}` : ''}`, { method: 'DELETE' });
+          renderPlaybook();
+        } }, 'Remove'))
+      : h('div.row', projects.length ? h('div', { style: 'flex:1 1 160px' }, scope) : null, h('button.btn.primary', { onclick: async () => {
+          try {
+            const r = await api(`/playbook/starters/${s.id}`, { method: 'POST', body: { project_id: scope.value || null } });
+            toast(`${r.added} rule${r.added === 1 ? '' : 's'} added to your playbook`); renderPlaybook();
+          } catch (err) { showError(err); }
+        } }, 'Use this')));
+}
+
+async function renderPlaybook() {
+  const [pb, { projects }] = await Promise.all([api('/playbook'), api('/projects')]);
   const names = Object.fromEntries(projects.map((p) => [p.id, p.name]));
-  const rule = h('input', { type: 'text', placeholder: 'e.g. Always ask before changing the database' });
+  const rule = h('input', { type: 'text', placeholder: 'e.g. Use Tailwind for all styling' });
   const reason = h('input', { type: 'text', placeholder: 'Why (optional)' });
-  const proj = h('select', h('option', { value: '' }, 'All projects'), projects.map((p) => h('option', { value: p.id }, p.name)));
-  show($app, 
-    h('h1', 'Rules'),
-    h('p.lead', 'Standing rules every connected AI tool sees at the start of a task.'),
-    h('div.card.soft', h('label', 'New rule', rule), h('div.row', h('div', { style: 'flex:2 1 220px' }, reason), h('div', { style: 'flex:1 1 160px' }, proj)),
-      h('div', h('button.btn.primary', { onclick: async () => {
-        try { await api('/rules', { method: 'POST', body: { rule: rule.value, reason: reason.value || undefined, project_id: proj.value || null } }); renderRules(); } catch (err) { showError(err); }
-      } }, 'Add rule'))),
-    rules.length
-      ? h('div.stack', rules.map((r) => h('div.lesson', h('div.spread', h('b', r.rule), h('button.btn.small.danger', { onclick: async () => { await api(`/rules/${r.id}`, { method: 'DELETE' }); renderRules(); } }, 'Delete')),
-          h('p.tiny.muted', [r.project_id ? names[r.project_id] : 'All projects', r.reason && `why: ${r.reason}`, r.tool && `added via ${r.tool}`].filter(Boolean).join(' · ')))))
-      : h('div.empty', 'No rules yet.'),
+  const section = sectionSelect(pb.categories, '', true);
+  const proj = projectSelect(projects, '');
+  const empty = !pb.rules.length;
+
+  const ruleRow = (r) => h('div.lesson',
+    h('div.spread', h('b', r.rule), h('div.row', { style: 'gap:6px' },
+      h('button.btn.small', { onclick: () => editRule(r, pb.categories, projects) }, 'Edit'),
+      h('button.btn.small.danger', { onclick: async () => { await api(`/rules/${r.id}`, { method: 'DELETE' }); renderPlaybook(); } }, 'Delete'))),
+    h('p.tiny.muted', [
+      r.project_id ? names[r.project_id] || 'One project' : 'All projects',
+      r.reason && (r.source === 'import' ? r.reason : `why: ${r.reason}`),
+      r.source === 'agent' && r.tool ? `saved by ${r.tool}` : SOURCE_LABEL[r.source],
+      r.applied_count ? `followed ${r.applied_count} time${r.applied_count === 1 ? '' : 's'}, last ${ago(r.last_applied_at)}` : null,
+    ].filter(Boolean).join(' · ')));
+
+  show($app,
+    h('div.stack', h('h1', 'Your playbook'),
+      h('p.lead', 'How you like things built: your stack, folder layout, naming, look and feel, and how payments and sign-in are set up. Every connected AI tool checks it before building, so all your projects stay consistent.')),
+    pb.drafts.length ? draftReview(pb.drafts, pb.categories) : null,
+    empty && !pb.drafts.length ? h('div.card.soft', h('b', 'Start in one tap.'), h('p.small', 'Pick a starter below or build your playbook from your best project. Or skip it: when you correct an AI tool, it will offer to save the correction here, so the playbook grows on its own.')) : null,
+    h('section.stack', h('h2', 'Quick start'),
+      h('div.grid', draftFromProject(projects), ...pb.starters.map((s) => starterCard(s, projects)))),
+    h('section.stack', h('h2', `Your rules${pb.rules.length ? ` (${pb.rules.length})` : ''}`),
+      h('div.card.soft', h('label', 'New rule', rule),
+        h('div.row', h('label', { style: 'flex:1 1 180px' }, 'Section', section), h('label', { style: 'flex:1 1 180px' }, 'Applies to', proj), h('label', { style: 'flex:2 1 220px' }, 'Why', reason)),
+        h('div', h('button.btn.primary', { onclick: async () => {
+          try { await api('/rules', { method: 'POST', body: { rule: rule.value, reason: reason.value || undefined, project_id: proj.value || null, category: section.value || undefined } }); toast('Rule added'); renderPlaybook(); } catch (err) { showError(err); }
+        } }, 'Add rule'))),
+      empty
+        ? h('div.empty', 'No rules yet.')
+        : pb.categories.map((c) => {
+            const rs = pb.rules.filter((r) => r.category === c.id);
+            return rs.length ? h('div.stack', { style: 'gap:10px' }, h('h3', c.label), rs.map(ruleRow)) : null;
+          })),
   );
 }
 

@@ -1,6 +1,9 @@
 # DejaFixed
 
-One shared memory for all your AI builders. Replit Agent, Claude, ChatGPT, Lovable, Cursor and Claude Code all read and write the same memory through one MCP server. When an agent hits an error it has seen before, it gets the fix that already worked, instead of spending credits finding it again.
+Your coding playbook and bug memory, shared by all your AI builders. Replit Agent, Claude, ChatGPT, Lovable, Cursor and Claude Code all read and write the same memory through one MCP server.
+
+- **Playbook:** how you like things built (stack, folder layout, naming, look and feel, how payments and sign-in are set up, guardrails). Agents check it at the start of a task and before building something new, so every project comes out consistent, whichever tool built it. Start it in one tap from a ready-made starter, or let DejaFixed draft it from your best project. It also grows by itself: when you correct an agent, it offers to save the correction.
+- **Bug memory:** when an agent hits an error it has seen before, it gets the fix that already worked, instead of spending credits finding it again.
 
 This guide is written for someone who is not a programmer. Follow the steps in order. It takes about 45 minutes the first time. You will copy and paste a lot; you will not write any code.
 
@@ -91,18 +94,20 @@ Click **Run** once. The console should say `DejaFixed is running on port 3000`. 
    - Name: `Authorization`
    - Value: `Bearer dfx_...your key...` (the word Bearer, one space, then the key)
 6. Click **Test & save**. The connection is available in all your Replit projects.
-7. Check it: in any Replit project ask Agent *"List the DejaFixed tools you can use."* It should name 7 tools.
+7. Check it: in any Replit project ask Agent *"List the DejaFixed tools you can use."* It should name 9 tools.
 
 ### The standing instruction (paste this into Replit)
 
 Replit's tools only help if the agent is told when to use them. In Replit open **Settings**, then **Customization**, then the **Custom instructions** tab, paste the text below exactly, and save. (Custom instructions need the Replit Pro plan. On the Core plan, paste the same text at the top of each project's `replit.md` file instead.)
 
 ```
-Use the DejaFixed memory tools:
-1. At the start of every task, call get_project_context with this project's name.
-2. When any error appears, call find_similar_error with the exact error text BEFORE trying to fix it.
-3. After a fix works, call save_lesson (or mark_fix_outcome if you used a remembered fix).
-Only check at these three moments.
+Use DejaFixed, my coding playbook and memory:
+1. At the start of every task, call get_project_context with this project's name, and follow its playbook in everything you build.
+2. Before building a new feature, page, integration or project, call check_playbook and build it the way my playbook says.
+3. When any error appears, call find_similar_error with the exact error text BEFORE trying to fix it.
+4. After a fix works, call save_lesson (or mark_fix_outcome if you used a remembered fix).
+5. When I correct how you built something, ask if I want it saved to my playbook, and if yes call save_rule.
+Tell me in one short line when you follow a playbook rule or use a remembered fix.
 ```
 
 Within a day or two the **Memory check rate** panel on the Overview page shows how often Replit actually checks. If it shows "Fix it", click it: it walks you through stronger wording and other steps.
@@ -112,6 +117,13 @@ Within a day or two the **Memory check rate** panel on the Overview page shows h
 ---
 
 ## Optional extras
+
+### Set up your playbook (one minute)
+Open **Playbook** in the dashboard and do one of these, or both:
+- **Use a starter:** tap **Use this** on a ready-made playbook (Good habits for any project; Replit + Supabase + Stripe; Lovable + Supabase; Next.js on Vercel; Apps with AI features). You can apply it to all projects or one project, and remove it later.
+- **Build it from your best project:** pick a GitHub repository (or a Lovable project) and tap **Draft my playbook**. DejaFixed reads the project's setup files (package.json, folder layout, file names, and instruction files such as replit.md, AGENTS.md or CLAUDE.md), not your data, and suggests rules. Untick what you don't want and tap **Keep the ticked rules**. Agents only see rules you keep. With `ANTHROPIC_API_KEY` set, one small AI call (well under a cent) adds habits the file scan can't spot.
+
+You can skip this: the playbook also fills up as you correct your agents.
 
 ### Import past fixes
 On a project's page, use **From GitHub** (commits, `replit.md`, `.agents/memory`), **From Lovable** or **From Sentry**. First add the connection on the **Integrations** page:

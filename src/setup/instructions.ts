@@ -1,20 +1,26 @@
 // Copy-ready setup text for each AI tool. The "standing instruction" is the
-// one sentence-block a user pastes once per tool so the agent checks memory
-// at the right moments. "strong" wording is used when the check rate is low.
+// one block a user pastes once per tool so the agent checks the playbook and
+// memory at the right moments. (Tools that read MCP server instructions get
+// the same guidance automatically; the pasted block makes it stick everywhere.) "strong" wording is used when the check rate is low.
 
 export type ToolId = 'replit' | 'claude' | 'chatgpt' | 'lovable' | 'cursor' | 'claude-code' | 'grok' | 'other';
 
-export const STANDARD_INSTRUCTION = `Use the DejaFixed memory tools:
-1. At the start of every task, call get_project_context with this project's name.
-2. When any error appears, call find_similar_error with the exact error text BEFORE trying to fix it.
-3. After a fix works, call save_lesson (or mark_fix_outcome if you used a remembered fix).
-Only check at these three moments.`;
+export const STANDARD_INSTRUCTION = `Use DejaFixed, my coding playbook and memory:
+1. At the start of every task, call get_project_context with this project's name, and follow its playbook in everything you build.
+2. Before building a new feature, page, integration or project, call check_playbook and build it the way my playbook says.
+3. When any error appears, call find_similar_error with the exact error text BEFORE trying to fix it.
+4. After a fix works, call save_lesson (or mark_fix_outcome if you used a remembered fix).
+5. When I correct how you built something, ask if I want it saved to my playbook, and if yes call save_rule.
+Tell me in one short line when you follow a playbook rule or use a remembered fix.`;
 
-export const STRONG_INSTRUCTION = `IMPORTANT, ALWAYS FOLLOW: This workspace uses DejaFixed as its memory.
-- Your FIRST action on every new task is get_project_context for this project. Do not skip it.
+export const STRONG_INSTRUCTION = `IMPORTANT, ALWAYS FOLLOW: This workspace uses DejaFixed as its coding playbook and memory.
+- Your FIRST action on every new task is get_project_context for this project. Do not skip it. Follow the playbook it returns.
+- Before you build any new feature, page, integration or project, call check_playbook. Do not start building before checking.
 - Whenever you see an error, failed build or failed test, your NEXT action is find_similar_error with the exact error text. Do not attempt a fix before checking.
 - When a fix works, call save_lesson before you finish the task. If you used a remembered fix, call mark_fix_outcome.
-These three checks are required. Do not call DejaFixed at other times.`;
+- When I correct your approach, ask whether to save it to my playbook, and call save_rule if I agree.
+- Say in one short line whenever you follow a playbook rule or use a remembered fix.
+These checks are required. Do not call DejaFixed at other times.`;
 
 export interface ToolSetup {
   id: ToolId;
@@ -37,7 +43,7 @@ export function toolSetups(mcpUrl: string): ToolSetup[] {
         'Display name: DejaFixed.',
         `Server URL: ${mcpUrl}`,
         'Open "Advanced settings" and add a header. Name: Authorization. Value: Bearer YOUR_KEY (the Replit key from step 1, with the word Bearer and a space in front).',
-        'Click "Test & save". It works in all your Replit projects. Then ask Replit Agent: "List the DejaFixed tools you can use." It should name 7 tools.',
+        'Click "Test & save". It works in all your Replit projects. Then ask Replit Agent: "List the DejaFixed tools you can use." It should name 9 tools.',
       ],
       instructionWhere:
         'Replit (Pro plan): open Settings, then Customization, then the "Custom instructions" tab, paste it and save. It applies to every new project. On the Core plan, paste it at the top of each project\'s replit.md instead.',
@@ -89,7 +95,7 @@ export function toolSetups(mcpUrl: string): ToolSetup[] {
       connect: [
         'Grok Build is the new name of Cursor. Open Customize in the sidebar, then MCP, and add a server, or edit the file ~/.cursor/mcp.json (all projects) or .cursor/mcp.json (one project).',
         `Paste: {"mcpServers":{"dejafixed":{"url":"${mcpUrl}","headers":{"Authorization":"Bearer YOUR_KEY"}}}}`,
-        'Save. DejaFixed shows up with 7 tools under Customize, MCP.',
+        'Save. DejaFixed shows up with 9 tools under Customize, MCP.',
       ],
       instructionWhere: 'Grok Build: Customize, Rules, User Rules (every project), or put it in an AGENTS.md file at the top of the project.',
     },
@@ -139,7 +145,7 @@ export const FIX_LADDER = [
   {
     key: 'push_mode',
     title: 'Switch to push mode',
-    body: 'Instead of waiting for the agent to ask, DejaFixed writes your lessons into the project itself (replit.md or AGENTS.md through a GitHub pull request you approve, or Lovable knowledge).',
+    body: 'Instead of waiting for the agent to ask, DejaFixed writes your playbook and lessons into the project itself (replit.md or AGENTS.md through a GitHub pull request you approve, or Lovable knowledge).',
   },
   {
     key: 'context_pack',

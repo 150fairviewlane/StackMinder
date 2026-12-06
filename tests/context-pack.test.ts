@@ -32,7 +32,7 @@ afterAll(closeTestDb);
 describe('context pack', () => {
   it('lists rules and the best lessons first, plus related lessons from other projects', async () => {
     const md = await withUser(db, u, async (tx) => buildContextPack(tx, (await findProject(tx, recipes))!, { now: new Date('2026-12-05') }));
-    expect(md).toMatch(/^# Project memory: Recipes/);
+    expect(md).toMatch(/^# Project playbook and memory: Recipes/);
     expect(md).toContain('_From DejaFixed, 2026-12-05.');
     expect(md).toContain('- Always use pnpm (why: lockfile)');
     expect(md).toContain('- Ask before schema changes');

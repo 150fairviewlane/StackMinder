@@ -1,4 +1,4 @@
-// Push mode: write a project's rules and lessons into the repository's agent
+// Push mode: write a project's playbook and lessons into the repository's agent
 // instruction file (replit.md, AGENTS.md or CLAUDE.md) through a GitHub pull
 // request. Nothing changes until the user merges it.
 //
@@ -18,12 +18,13 @@ export function renderManagedBlock(rules: Rule[], lessons: Lesson[], date: strin
   return [
     START,
     '## Lessons from DejaFixed',
-    `_Updated ${date}. This section is managed by DejaFixed; edit lessons in the DejaFixed dashboard instead._`,
+    `_Updated ${date}. This section is managed by DejaFixed; edit the playbook and lessons in the DejaFixed dashboard instead._`,
     '',
+    'Follow the playbook below in everything you build, so this project stays consistent with my other projects.',
     'Before fixing an error, check whether it matches a known problem below and try that fix first.',
-    'If the DejaFixed MCP tools are available, also call find_similar_error with the exact error text.',
+    'If the DejaFixed MCP tools are available, call check_playbook before building something new and find_similar_error with the exact error text.',
     '',
-    rules.length ? '### Rules\n' + renderRulesMarkdown(rules) + '\n' : null,
+    rules.length ? '### Playbook\n' + renderRulesMarkdown(rules) + '\n' : null,
     '### Known problems and fixes',
     lessons.length ? renderLessonsMarkdown(lessons) : '- (none yet)',
     END,

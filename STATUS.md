@@ -1,6 +1,7 @@
 # DejaFixed: build status
 
-**Updated:** December 5, 2026, end of the second overnight run.
+**Updated:** December 6, 2026: coding playbook added (see "Run 3" below).
+**Earlier:** December 5, 2026, end of the second overnight run.
 **Result:** Phase 1 is built and hardened, and three Phase 2 features are built (semantic search, team workspaces, Pro autopilot). **120 automated tests** pass against a real Postgres database (with pgvector), and **25 browser checks** pass in headless Chrome at iPad and phone sizes. Nothing has been pushed to GitHub or deployed yet.
 
 Where the code is: the attached `dejafixed.zip` (also in the project files folder `dejafixed/`). It includes the full git history (21 commits). Every judgment call is in `DECISIONS.md`.
@@ -12,7 +13,7 @@ Where the code is: the attached `dejafixed.zip` (also in the project files folde
 | # | Piece | Tested how |
 |---|-------|-----------|
 | 1 | Database schema + row-level security | 10 tests on real Postgres: each user sees only their own data, users cannot change their own plan, search works |
-| 2 | MCP server, 7 tools, check logging | 10 tests with a real MCP client over HTTP |
+| 2 | MCP server, 7 tools (9 since run 3), check logging | 10 tests with a real MCP client over HTTP |
 | 3 | GitHub importer (commits, replit.md, .agents/memory) | 5 tests with a simulated GitHub API; re-importing creates no duplicates |
 | 4 | Lesson extraction + rule-based fallback | 9 tests: rules for real, AI path with a simulated model, falls back if AI fails |
 | 5 | Dashboard (iPad-friendly) | API tests plus browser checks (below) |
@@ -41,15 +42,29 @@ Where the code is: the attached `dejafixed.zip` (also in the project files folde
 | B2 | Team workspaces | Teams share chosen projects. Owner, admin and member roles. Email invites. Team plan $15/seat billing. Enforced by the database. | 11 tests, including outsiders seeing nothing and Team billing webhooks |
 | B3 | Pro features | Pro ($29) adds autopilot: daily import of new history, weekly lessons pull request. Export for everyone. Optional Founding $49/year price. | 8 tests with simulated GitHub and Stripe |
 
+### Run 3: coding playbook (Dec 6)
+
+| Piece | What it means for you | Tested how |
+|-------|-----------------------|-----------|
+| Playbook sections | Rules now have sections: stack, folder layout, naming, look and feel, integrations, how to work, testing, guardrails. Global or per project. | Tests on real Postgres |
+| Agents check before building | New `check_playbook` tool: agents call it before a new feature, page, integration or project and get the matching rules plus past lessons. Agent instructions now describe DejaFixed as "coding playbook and memory". | MCP tests with a real client |
+| Self-growing playbook | When you correct an agent, it asks to save the correction with `save_rule`. | MCP tests |
+| Making it visible | Agents tell you in one line when they follow a playbook rule or a remembered fix, and report which rules they used (`report_playbook_use`). The dashboard shows "followed 14 times". | MCP and browser tests |
+| Starter playbooks | 5 ready-made playbooks, one tap each, removable. | API and browser tests |
+| Draft from your best project | Reads a GitHub repo (or Lovable project knowledge) and suggests rules for you to keep, edit or drop. Drafts are hidden from agents until kept. | Tests with a simulated GitHub |
+| Everywhere else | Context pack, push mode (replit.md / AGENTS.md / CLAUDE.md), Lovable knowledge and export now carry the playbook, grouped by section. Onboarding has an optional "set up your playbook" step. | Existing and new tests |
+
+Now **133 automated tests** and **31 browser checks** pass. The MCP server has 9 tools (was 7).
+
 ## Needs a live check (could not be tested for real from here)
 
 These were built from each service's official docs and tested with simulated responses. Suggested order:
 
 1. **Supabase for real:** the app creates its tables on first start; sign in with email. Confirm the `vector` extension turns on (Supabase has it).
-2. **Replit:** import, publish, connect as an MCP server with the Authorization header; confirm Agent lists 7 tools and follows the standing instruction. Try the "Add to Replit in one tap" button (Replit's docs don't show a full example with headers).
+2. **Replit:** import, publish, connect as an MCP server with the Authorization header; confirm Agent lists 9 tools and follows the standing instruction, including calling check_playbook before building something new. Try the "Add to Replit in one tap" button (Replit's docs don't show a full example with headers).
 3. **Other tools:** connect Claude, ChatGPT, Lovable and Grok Build using the Setup page.
 4. **GitHub importer, push mode and autopilot** with a real repository and fine-grained token.
-5. **AI lesson extraction:** one import with a real `ANTHROPIC_API_KEY`.
+5. **AI lesson extraction and playbook drafting:** one import and one "Draft my playbook" with a real `ANTHROPIC_API_KEY`.
 6. **Lovable:** the "Connect Lovable" OAuth approval and the real shape of Lovable's chat history (manual token fallback exists).
 7. **Sentry:** one import with a real token.
 8. **Stripe test mode:** `npm run stripe:setup` (6 prices), webhook endpoint, buy each plan with card 4242..., Team checkout with 2+ seats, and the customer portal settings for switching plans and seat quantities (README).

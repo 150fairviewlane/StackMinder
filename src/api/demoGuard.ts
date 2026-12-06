@@ -11,6 +11,7 @@ const BLOCKED: [method: string, path: RegExp][] = [
   ['POST', /^\/integrations\//],
   ['POST', /^\/billing\//],
   ['POST', /^\/projects\/[^/]+\/(import|push)/],
+  ['POST', /^\/playbook\/draft/],
   ['PATCH', /^\/me$/],
   ['POST', /^\/teams/],
   ['PATCH', /^\/teams/],

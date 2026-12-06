@@ -8,7 +8,7 @@ import { embedQuery, semanticEnabled, toVectorLiteral } from '../search/semantic
 import { effectivePlan, limitsFor, PlanLimitError } from '../plans.js';
 import { errorTitle, normalizeError } from './normalize.js';
 
-export type Moment = 'task_start' | 'error' | 'after_fix' | 'other';
+export type Moment = 'task_start' | 'before_build' | 'error' | 'after_fix' | 'other';
 
 export interface Project {
   id: string;
@@ -52,12 +52,35 @@ export interface Lesson {
   matched_by?: string;
 }
 
+export const RULE_CATEGORIES = ['stack', 'structure', 'naming', 'ui', 'integrations', 'workflow', 'testing', 'guardrail', 'general'] as const;
+export type RuleCategory = (typeof RULE_CATEGORIES)[number];
+export type RuleSource = 'manual' | 'agent' | 'starter' | 'import';
+
+/** Plain-language names for playbook sections, in the order agents see them. */
+export const CATEGORY_LABELS: Record<RuleCategory, string> = {
+  stack: 'Stack and tools',
+  structure: 'Folder layout',
+  naming: 'Naming',
+  ui: 'Look and feel',
+  integrations: 'Integrations (payments, auth, email, data)',
+  workflow: 'How to work',
+  testing: 'Testing and checks',
+  guardrail: 'Guardrails (never do this)',
+  general: 'Other rules',
+};
+
 export interface Rule {
   id: string;
   project_id: string | null;
   rule: string;
   reason: string | null;
   tool: string | null;
+  category: RuleCategory;
+  source: RuleSource;
+  status: 'active' | 'draft';
+  starter_id: string | null;
+  applied_count: number;
+  last_applied_at: string | null;
   created_at: string;
 }
 
@@ -348,12 +371,31 @@ export function fuseResults(text: Lesson[], meaning: (Lesson & { similarity: num
 // Rules
 // ---------------------------------------------------------------------------
 
-export async function listRules(tx: Tx, projectId?: string | null): Promise<Rule[]> {
+const RULE_COLUMNS = 'id, project_id, rule, reason, tool, category, source, status, starter_id, applied_count, last_applied_at, created_at';
+const CATEGORY_ORDER = `array_position(array[${RULE_CATEGORIES.map((c) => `'${c}'`).join(',')}]::text[], category)`;
+
+/**
+ * Rules for a project (plus all-project rules), or every rule when no project
+ * is given. Drafts are left out unless asked for: agents never see them.
+ */
+export async function listRules(
+  tx: Tx,
+  projectId?: string | null,
+  opts: { includeDrafts?: boolean; draftsOnly?: boolean } = {},
+): Promise<Rule[]> {
+  const where: string[] = [];
+  const params: unknown[] = [];
+  if (projectId) {
+    params.push(projectId);
+    where.push(`(project_id = $${params.length} or project_id is null)`);
+  }
+  if (opts.draftsOnly) where.push(`status = 'draft'`);
+  else if (!opts.includeDrafts) where.push(`status = 'active'`);
   const r = await tx.query(
-    `select id, project_id, rule, reason, tool, created_at from rules
-      where ${projectId ? '(project_id = $1 or project_id is null)' : 'true'}
-      order by project_id nulls first, created_at`,
-    projectId ? [projectId] : [],
+    `select ${RULE_COLUMNS} from rules
+      ${where.length ? `where ${where.join(' and ')}` : ''}
+      order by ${CATEGORY_ORDER}, project_id nulls first, created_at`,
+    params,
   );
   return r.rows;
 }
@@ -361,24 +403,143 @@ export async function listRules(tx: Tx, projectId?: string | null): Promise<Rule
 export async function saveRule(
   tx: Tx,
   userId: string,
-  input: { rule: string; reason?: string | null; projectId?: string | null; tool?: string | null },
-): Promise<Rule> {
+  input: {
+    rule: string;
+    reason?: string | null;
+    projectId?: string | null;
+    tool?: string | null;
+    category?: RuleCategory | null;
+    source?: RuleSource;
+    status?: 'active' | 'draft';
+    starterId?: string | null;
+  },
+): Promise<Rule & { created: boolean }> {
   const existing = await tx.query(
-    `select id, project_id, rule, reason, tool, created_at from rules
+    `select ${RULE_COLUMNS} from rules
       where lower(rule) = lower($1) and project_id is not distinct from $2 limit 1`,
     [input.rule.trim(), input.projectId ?? null],
   );
-  if (existing.rows[0]) return existing.rows[0];
+  if (existing.rows[0]) {
+    // Saving a rule that waits as a draft, as an active rule, approves it.
+    if (existing.rows[0].status === 'draft' && (input.status ?? 'active') === 'active') {
+      const u = await tx.query(`update rules set status = 'active' where id = $1 returning ${RULE_COLUMNS}`, [existing.rows[0].id]);
+      return { ...u.rows[0], created: false };
+    }
+    return { ...existing.rows[0], created: false };
+  }
   const r = await tx.query(
-    `insert into rules (user_id, project_id, rule, reason, tool) values ($1, $2, $3, $4, $5)
-     returning id, project_id, rule, reason, tool, created_at`,
-    [userId, input.projectId ?? null, input.rule.trim().slice(0, 1000), input.reason ?? null, input.tool ?? null],
+    `insert into rules (user_id, project_id, rule, reason, tool, category, source, status, starter_id)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+     returning ${RULE_COLUMNS}`,
+    [
+      userId,
+      input.projectId ?? null,
+      input.rule.trim().slice(0, 1000),
+      input.reason ?? null,
+      input.tool ?? null,
+      input.category ?? guessCategory(input.rule),
+      input.source ?? 'manual',
+      input.status ?? 'active',
+      input.starterId ?? null,
+    ],
   );
-  return r.rows[0];
+  return { ...r.rows[0], created: true };
+}
+
+export async function updateRule(
+  tx: Tx,
+  id: string,
+  patch: { rule?: string; reason?: string | null; category?: RuleCategory; projectId?: string | null; status?: 'active' | 'draft' },
+): Promise<Rule | null> {
+  const sets: string[] = [];
+  const params: unknown[] = [id];
+  const add = (col: string, v: unknown) => {
+    params.push(v);
+    sets.push(`${col} = $${params.length}`);
+  };
+  if (patch.rule !== undefined) add('rule', patch.rule.trim().slice(0, 1000));
+  if (patch.reason !== undefined) add('reason', patch.reason);
+  if (patch.category !== undefined) add('category', patch.category);
+  if (patch.projectId !== undefined) add('project_id', patch.projectId);
+  if (patch.status !== undefined) add('status', patch.status);
+  if (!sets.length) return (await tx.query(`select ${RULE_COLUMNS} from rules where id = $1`, [id])).rows[0] ?? null;
+  const r = await tx.query(`update rules set ${sets.join(', ')} where id = $1 returning ${RULE_COLUMNS}`, params);
+  return r.rows[0] ?? null;
 }
 
 export async function deleteRule(tx: Tx, id: string): Promise<boolean> {
   return ((await tx.query('delete from rules where id = $1', [id])).rowCount ?? 0) > 0;
+}
+
+/** Approve drafts (agents start seeing them) and remove the ones not kept. */
+export async function reviewDrafts(tx: Tx, keep: string[], discard: string[]): Promise<{ kept: number; discarded: number }> {
+  const kept = keep.length
+    ? ((await tx.query(`update rules set status = 'active' where status = 'draft' and id = any($1::uuid[])`, [keep])).rowCount ?? 0)
+    : 0;
+  const discarded = discard.length
+    ? ((await tx.query(`delete from rules where status = 'draft' and id = any($1::uuid[])`, [discard])).rowCount ?? 0)
+    : 0;
+  return { kept, discarded };
+}
+
+/** Short id shown to agents next to each rule, so they can say which ones they followed. */
+export function shortRuleId(id: string): string {
+  return id.replace(/-/g, '').slice(0, 8);
+}
+
+/** Count that an agent followed these rules (full or short ids). Returns the rules found. */
+export async function markRulesApplied(tx: Tx, ids: string[]): Promise<Rule[]> {
+  const shorts = [
+    ...new Set(ids.map((i) => i.trim().toLowerCase().replace(/-/g, '')).filter((i) => /^[0-9a-f]{6,32}$/.test(i))),
+  ];
+  if (!shorts.length) return [];
+  const r = await tx.query(
+    `update rules set applied_count = applied_count + 1, last_applied_at = now()
+      where status = 'active' and exists (select 1 from unnest($1::text[]) s where replace(id::text, '-', '') like s || '%')
+      returning ${RULE_COLUMNS}`,
+    [shorts],
+  );
+  return r.rows;
+}
+
+const TOPIC_SECTIONS: [RuleCategory, RegExp][] = [
+  ['integrations', /\b(stripe|payments?|checkout|subscriptions?|billing|auth|login|log in|sign[- ]?(in|up)|email|webhooks?|api|openai|anthropic|claude|supabase|firebase|database|db|storage|uploads?)\b/i],
+  ['ui', /\b(ui|pages?|screens?|design|style|css|tailwind|layout|buttons?|forms?|components?|theme|colou?rs?|fonts?|mobile|responsive|dashboard)\b/i],
+  ['structure', /\b(folders?|structure|files?|routes?|modules?|new project|scaffold|set ?up)\b/i],
+  ['naming', /\b(names?|naming)\b/i],
+  ['testing', /\b(tests?|testing)\b/i],
+];
+const STOP = new Set(['with', 'that', 'this', 'from', 'into', 'page', 'make', 'build', 'create', 'want', 'need', 'some', 'have', 'should', 'would', 'about', 'new', 'add', 'adding']);
+
+/**
+ * Playbook rules that bear on a piece of work ("add Stripe checkout", "new
+ * settings page"): the sections the topic touches, plus any rule that shares a
+ * word with it. Stack and guardrail rules always come along, since they apply
+ * to all building work.
+ */
+export async function rulesForTopic(tx: Tx, topic: string, projectId?: string | null): Promise<Rule[]> {
+  const all = (await listRules(tx, projectId ?? null)).filter((r) => projectId || !r.project_id);
+  const sections = new Set<RuleCategory>(['stack', 'guardrail']);
+  for (const [c, re] of TOPIC_SECTIONS) if (re.test(topic)) sections.add(c);
+  const words = topic
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length > 3 && !STOP.has(w));
+  return all.filter((r) => sections.has(r.category) || words.some((w) => r.rule.toLowerCase().includes(w)));
+}
+
+/** Best guess at a playbook section for a rule saved without one. */
+export function guessCategory(rule: string): RuleCategory {
+  const t = rule.toLowerCase();
+  if (/^(never|don'?t|do not|ask before|always ask)\b/.test(t) || /\bnever\b/.test(t)) return 'guardrail';
+  if (/\b(stripe|payments?|checkout|webhooks?|auth|login|email|supabase|firebase|openai|resend|clerk)\b/.test(t)) return 'integrations';
+  if (/\b(tailwind|css|fonts?|colou?rs?|design|ui|buttons?|layout|mobile|responsive|dark mode|shadcn|icons?)\b/.test(t)) return 'ui';
+  if (/\b(folders?|directory|file structure)\b/.test(t) || /\bsrc\//.test(t)) return 'structure';
+  if (/\b(naming|camelcase|kebab-case|pascalcase|snake_case)\b/.test(t)) return 'naming';
+  if (/\b(tests?|vitest|jest|playwright|lint)\b/.test(t)) return 'testing';
+  if (/\b(typescript|react|next\.?js|vite|node|express|python|pnpm|npm|yarn|bun|framework)\b/.test(t)) return 'stack';
+  if (/\b(commits?|branch|pull request|explain|ask me|plan)\b/.test(t)) return 'workflow';
+  return 'general';
 }
 
 // ---------------------------------------------------------------------------

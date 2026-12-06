@@ -124,3 +124,16 @@ export async function pushLovableKnowledge(client: Client, projectId: string, bl
   await client.callTool({ name: 'set_project_knowledge', arguments: { project_id: projectId, content: merged } });
   return { chars: merged.length };
 }
+
+/**
+ * The user's own Lovable project knowledge (their custom instructions), with
+ * DejaFixed's managed block left out. Used to draft a playbook.
+ */
+export async function readLovableKnowledge(client: Client, projectId: string): Promise<string> {
+  const current = toolPayload(await client.callTool({ name: 'get_project_knowledge', arguments: { project_id: projectId } }));
+  const text =
+    typeof current === 'string'
+      ? current
+      : pick((current ?? {}) as Record<string, unknown>, ['content', 'knowledge', 'text', 'instructions']);
+  return (text || '').replace(new RegExp(`${START}[\\s\\S]*?${END}`), '').trim();
+}

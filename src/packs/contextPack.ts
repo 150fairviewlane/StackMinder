@@ -3,7 +3,7 @@
 // used by push mode to write lessons into replit.md / AGENTS.md.
 
 import type { Tx } from '../db.js';
-import { listRules, type Lesson, type Project, type Rule } from '../core/memory.js';
+import { CATEGORY_LABELS, listRules, RULE_CATEGORIES, type Lesson, type Project, type Rule } from '../core/memory.js';
 
 export interface PackOptions {
   maxLessons?: number;
@@ -66,8 +66,16 @@ export function renderLessonsMarkdown(lessons: Lesson[]): string {
     .join('\n');
 }
 
+/** The playbook grouped by section, as Markdown bullets under bold section names. */
 export function renderRulesMarkdown(rules: Rule[]): string {
-  return rules.map((r) => `- ${oneLine(r.rule, 300)}${r.reason ? ` (why: ${oneLine(r.reason, 200)})` : ''}`).join('\n');
+  const line = (r: Rule) => `- ${oneLine(r.rule, 300)}${r.reason ? ` (why: ${oneLine(r.reason, 200)})` : ''}`;
+  const out: string[] = [];
+  for (const c of RULE_CATEGORIES) {
+    const rs = rules.filter((r) => (r.category ?? 'general') === c);
+    if (!rs.length) continue;
+    out.push(`**${CATEGORY_LABELS[c]}**`, ...rs.map(line));
+  }
+  return out.join('\n');
 }
 
 export async function buildContextPack(tx: Tx, project: Project, opts: PackOptions = {}): Promise<string> {
@@ -79,18 +87,20 @@ export async function buildContextPack(tx: Tx, project: Project, opts: PackOptio
 
   const render = () =>
     [
-      `# Project memory: ${project.name}`,
-      `_From DejaFixed, ${date}. Read this before working on the project._`,
+      `# Project playbook and memory: ${project.name}`,
+      `_From DejaFixed, ${date}. Read this before working on the project, and follow the playbook in everything you build._`,
       '',
       project.description ? `About: ${oneLine(project.description)}\n` : null,
-      '## Rules to follow',
+      '## Playbook: how to build here',
       rules.length ? renderRulesMarkdown(rules) : '- (none yet)',
       '',
       '## Known problems and the fixes that worked',
       lessons.length ? renderLessonsMarkdown(lessons) : '- (none yet)',
       '',
       '## How to use this',
+      '- Build everything the way the playbook says. Tell me in one line when you follow one of its rules.',
       '- If an error matches one above, try that fix first instead of starting from scratch.',
+      '- If I correct how you built something, suggest a one-line rule I can add to my DejaFixed playbook.',
       '- When you fix something new, tell me the problem and the fix in one or two lines so I can add it to DejaFixed.',
     ]
       .filter((x) => x !== null)

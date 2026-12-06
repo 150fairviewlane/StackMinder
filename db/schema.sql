@@ -108,6 +108,26 @@ create table if not exists public.rules (
 );
 create index if not exists rules_user_idx on public.rules (user_id, project_id);
 
+-- The coding playbook lives in the same table: a rule is either a guardrail
+-- (the original "standing rule") or a convention about how to build (stack,
+-- folder layout, naming, UI style, integrations, workflow, testing).
+-- Drafts come from "Build from my best project" and stay invisible to agents
+-- until the user approves them.
+alter table public.rules add column if not exists category text not null default 'general';
+alter table public.rules add column if not exists source text not null default 'manual';
+alter table public.rules add column if not exists status text not null default 'active';
+alter table public.rules add column if not exists starter_id text;
+alter table public.rules add column if not exists applied_count int not null default 0;
+alter table public.rules add column if not exists last_applied_at timestamptz;
+alter table public.rules drop constraint if exists rules_category_check;
+alter table public.rules add constraint rules_category_check
+  check (category in ('stack', 'structure', 'naming', 'ui', 'integrations', 'workflow', 'testing', 'guardrail', 'general'));
+alter table public.rules drop constraint if exists rules_source_check;
+alter table public.rules add constraint rules_source_check check (source in ('manual', 'agent', 'starter', 'import'));
+alter table public.rules drop constraint if exists rules_status_check;
+alter table public.rules add constraint rules_status_check check (status in ('active', 'draft'));
+create index if not exists rules_starter_idx on public.rules (user_id, starter_id) where starter_id is not null;
+
 -- Every time an AI tool checks or writes memory. Feeds the check-rate panel.
 create table if not exists public.check_events (
   id bigint generated always as identity primary key,
@@ -116,11 +136,14 @@ create table if not exists public.check_events (
   tool text not null default 'unknown',        -- replit, claude, chatgpt, lovable, cursor...
   mcp_tool text not null,                      -- which DejaFixed tool was called
   moment text not null default 'other'
-    check (moment in ('task_start', 'error', 'after_fix', 'other')),
+    check (moment in ('task_start', 'before_build', 'error', 'after_fix', 'other')),
   query text,
   result_count int not null default 0,
   created_at timestamptz not null default now()
 );
+alter table public.check_events drop constraint if exists check_events_moment_check;
+alter table public.check_events add constraint check_events_moment_check
+  check (moment in ('task_start', 'before_build', 'error', 'after_fix', 'other'));
 create index if not exists check_events_user_idx on public.check_events (user_id, created_at desc);
 
 -- Did a remembered fix actually hold?
@@ -662,5 +685,5 @@ grant usage on all sequences in schema public to authenticated;
 revoke execute on function public.search_lessons(text, text, uuid, int) from public, anon;
 grant execute on function public.search_lessons(text, text, uuid, int) to authenticated;
 
-insert into public.schema_version (id, version) values (1, 1)
+insert into public.schema_version (id, version) values (1, 2)
   on conflict (id) do update set version = excluded.version, applied_at = now();

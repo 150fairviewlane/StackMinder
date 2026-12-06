@@ -109,13 +109,31 @@ try {
 
   // Setup: tabs and the standing instruction; demo cannot create keys
   await go('#/setup');
-  check(await visible('Use the DejaFixed memory tools'), 'standing instruction shown');
+  check(await visible('Use DejaFixed, my coding playbook and memory'), 'standing instruction shown');
   await page.getByRole('button', { name: 'Claude Code' }).click();
   await page.waitForTimeout(300);
   check(await visible('claude mcp add'), 'Claude Code tab shows its command');
   await page.getByRole('button', { name: /Create .* key/ }).first().click();
   await page.waitForTimeout(600);
   check(await visible('Not available in the demo'), 'demo cannot create keys');
+
+  // Playbook: suggested rules to review, sections, starters
+  await go('#/playbook');
+  check(await visible('Review 2 suggested rules') && await visible('Validate input and API data with zod.'), 'playbook shows suggested rules to review');
+  check(await page.locator('h3', { hasText: 'Stack and tools' }).isVisible() && await page.locator('h3', { hasText: 'Guardrails (never do this)' }).isVisible(), 'playbook groups rules by section');
+  check(await visible('followed 14 times'), 'playbook shows how often a rule was followed');
+  await page.screenshot({ path: 'docs/screenshots/ipad-playbook.png', fullPage: false });
+  await page.getByRole('button', { name: 'Keep the ticked rules' }).click();
+  await page.waitForTimeout(900);
+  check(!(await visible('Review 2 suggested rules')) && await visible('Send email with Resend from a server route.'), 'kept suggestions join the playbook');
+  const aiCard = page.locator('.card', { hasText: 'Apps with AI features' });
+  await aiCard.getByRole('button', { name: 'Use this' }).click();
+  await page.waitForTimeout(900);
+  check(await page.locator('.lesson', { hasText: 'Call AI model APIs only from the server' }).first().isVisible() && await aiCard.locator('.pill.ok').isVisible(), 'a starter playbook is added in one tap');
+  await page.locator('.lesson', { hasText: 'Use TypeScript for all new code.' }).getByRole('button', { name: 'Edit' }).click();
+  await page.waitForTimeout(300);
+  check(await visible('Edit rule'), 'rules can be edited');
+  await page.getByRole('button', { name: 'Close' }).click();
 
   // Team page (demo has a team with one teammate and a shared project)
   await go('#/team');
@@ -131,7 +149,7 @@ try {
   const navFits = await page.evaluate(() => { const n = document.getElementById('nav'); return n.scrollWidth <= n.clientWidth + 1; });
   check(navFits, 'whole menu fits on an iPad');
 
-  for (const [hash, text] of [['#/rules', 'Rules'], ['#/integrations', 'GitHub'], ['#/account', 'Builder']]) {
+  for (const [hash, text] of [['#/playbook', 'Your playbook'], ['#/integrations', 'GitHub'], ['#/account', 'Builder']]) {
     await go(hash);
     check(await visible(text), `${hash} opens`);
   }

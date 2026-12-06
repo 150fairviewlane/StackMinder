@@ -4,14 +4,16 @@ Checked against each product's own help pages on **December 5, 2026**. These pro
 
 Every tool needs two things:
 1. **A connection.** Create one key per tool on DejaFixed's **Setup** page. Each key is shown once. Use a separate key for each tool, so the check-rate panel can tell them apart and you can disconnect one without touching the others.
-2. **The standing instruction.** Paste it once, so the agent checks memory at the right moments:
+2. **The standing instruction.** Paste it once, so the agent checks your playbook and memory at the right moments:
 
 ```
-Use the DejaFixed memory tools:
-1. At the start of every task, call get_project_context with this project's name.
-2. When any error appears, call find_similar_error with the exact error text BEFORE trying to fix it.
-3. After a fix works, call save_lesson (or mark_fix_outcome if you used a remembered fix).
-Only check at these three moments.
+Use DejaFixed, my coding playbook and memory:
+1. At the start of every task, call get_project_context with this project's name, and follow its playbook in everything you build.
+2. Before building a new feature, page, integration or project, call check_playbook and build it the way my playbook says.
+3. When any error appears, call find_similar_error with the exact error text BEFORE trying to fix it.
+4. After a fix works, call save_lesson (or mark_fix_outcome if you used a remembered fix).
+5. When I correct how you built something, ask if I want it saved to my playbook, and if yes call save_rule.
+Tell me in one short line when you follow a playbook rule or use a remembered fix.
 ```
 
 Below, `https://YOUR-APP/mcp` means your published address plus `/mcp` (the Setup page shows it filled in), and `dfx_...` is your key.
@@ -34,7 +36,7 @@ Notes:
 - Free plan: one custom connector. Pro, Max, Team and Enterprise: more. On Team/Enterprise an Owner adds it under Organization settings > Connectors first.
 - Connectors added on the web also work in the mobile apps, because Claude connects from Anthropic's servers.
 - Some accounts show a **Request headers** section (beta). If you have it you may use the plain address `https://YOUR-APP/mcp` and add header `authorization` = `Bearer dfx_...` instead.
-- Claude asks before running tools the first time. Reading memory is marked read-only, so "Always allow" is safe for `get_project_context`, `find_similar_error`, `list_rules` and `list_projects`.
+- Claude asks before running tools the first time. Reading memory is marked read-only, so "Always allow" is safe for `get_project_context`, `check_playbook`, `find_similar_error`, `list_rules` and `list_projects`.
 
 ## ChatGPT
 1. On the web, open **chatgpt.com/plugins**, click **+**, then **Add custom MCP server**.

@@ -3,7 +3,7 @@
 // We cannot see an agent's tasks directly, only its calls to DejaFixed. So
 // calls are grouped into work sessions (a gap of 2+ hours starts a new one).
 // A session counts as "checked" if the agent read memory in it
-// (get_project_context or find_similar_error). A session where the agent
+// (get_project_context, check_playbook or find_similar_error). A session where the agent
 // only saved lessons, or only listed things, means it skipped the check.
 // Check rate = checked sessions / all sessions, over the last 30 days.
 
@@ -11,7 +11,7 @@ import type { Tx } from '../db.js';
 import { toolSlug as slug } from '../auth/apiKeys.js';
 
 const SESSION_GAP_MS = 2 * 60 * 60 * 1000;
-const READ_TOOLS = new Set(['get_project_context', 'find_similar_error']);
+const READ_TOOLS = new Set(['get_project_context', 'check_playbook', 'find_similar_error']);
 
 export type Health = 'healthy' | 'needs_attention' | 'poor' | 'off' | 'new';
 

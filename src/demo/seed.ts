@@ -8,7 +8,7 @@ import type { Db, Tx } from '../db.js';
 import { withService, withUser } from '../db.js';
 import { DEMO_USER_ID } from '../api/auth.js';
 import { hashKey } from '../auth/apiKeys.js';
-import { createProject, markFixOutcome, saveLesson, saveRule, type Moment } from '../core/memory.js';
+import { createProject, markFixOutcome, saveLesson, saveRule, type Moment, type RuleCategory, type RuleSource } from '../core/memory.js';
 import { refreshAlerts } from '../alerts/engine.js';
 
 const DAY = 86_400_000;
@@ -129,11 +129,20 @@ const LESSONS: DemoLesson[] = [
   },
 ];
 
-const RULES = [
-  { rule: 'Never turn off row-level security to make an error go away. Write the missing policy instead.', reason: 'Turning RLS off exposed client data once.', project: null },
-  { rule: 'Ask before changing the database schema or deleting tables.', reason: null, project: null },
-  { rule: 'Keep the Stripe webhook route above express.json().', reason: 'Signature checks need the raw body.', project: 'Client Portal' },
-  { rule: 'Test every screen on an iPhone-sized viewport before saying it is done.', reason: 'Most users order postcards from their phone.', project: 'Postcard App' },
+const RULES: { rule: string; reason: string | null; project: string | null; category: RuleCategory; source?: RuleSource; tool?: string; applied?: number; draft?: boolean }[] = [
+  { rule: 'Use TypeScript for all new code.', reason: null, project: null, category: 'stack', source: 'import', applied: 14 },
+  { rule: 'Use Supabase for the database and sign-in. Do not add a second auth provider.', reason: null, project: null, category: 'stack', source: 'import', applied: 9 },
+  { rule: 'Put API calls in src/services, one file per outside service.', reason: 'Easier to find and swap later.', project: null, category: 'structure', source: 'agent', tool: 'replit', applied: 6 },
+  { rule: 'Name component files in PascalCase (for example UserCard.tsx).', reason: null, project: null, category: 'naming', source: 'import', applied: 5 },
+  { rule: 'Use Tailwind with the indigo brand color, rounded cards and large tap targets.', reason: 'Matches the DejaFixed look across apps.', project: null, category: 'ui', source: 'agent', tool: 'claude', applied: 11 },
+  { rule: 'Use Stripe Checkout (the hosted page), not a custom card form.', reason: null, project: null, category: 'integrations', source: 'starter', applied: 3 },
+  { rule: 'Decide whether a payment succeeded from the Stripe webhook, not from the success page.', reason: 'People close the tab before the success page loads.', project: null, category: 'integrations', source: 'starter', applied: 2 },
+  { rule: 'Keep the Stripe webhook route above express.json().', reason: 'Signature checks need the raw body.', project: 'Client Portal', category: 'integrations', applied: 2 },
+  { rule: 'Test every screen on an iPhone-sized viewport before saying it is done.', reason: 'Most users order postcards from their phone.', project: 'Postcard App', category: 'testing', applied: 4 },
+  { rule: 'Never turn off row-level security to make an error go away. Write the missing policy instead.', reason: 'Turning RLS off exposed client data once.', project: null, category: 'guardrail', applied: 1 },
+  { rule: 'Ask before changing the database schema or deleting tables.', reason: null, project: null, category: 'guardrail' },
+  { rule: 'Send email with Resend from a server route.', reason: 'Found in package.json', project: null, category: 'integrations', source: 'import', draft: true },
+  { rule: 'Validate input and API data with zod.', reason: 'Found in package.json', project: null, category: 'stack', source: 'import', draft: true },
 ];
 
 /**
@@ -210,7 +219,19 @@ export async function seedDemo(db: Db, userId = DEMO_USER_ID, now = new Date()):
     }
 
     for (const r of RULES) {
-      await saveRule(tx, userId, { rule: r.rule, reason: r.reason, projectId: r.project ? projectIds.get(r.project) : null });
+      const saved = await saveRule(tx, userId, {
+        rule: r.rule,
+        reason: r.reason,
+        projectId: r.project ? projectIds.get(r.project) : null,
+        category: r.category,
+        source: r.source ?? 'manual',
+        tool: r.tool ?? null,
+        status: r.draft ? 'draft' : 'active',
+        starterId: r.source === 'starter' ? 'replit-supabase-stripe' : null,
+      });
+      if (r.applied) {
+        await tx.query(`update rules set applied_count = $2, last_applied_at = $3 where id = $1`, [saved.id, r.applied, new Date(now.getTime() - 2 * 3_600_000)]);
+      }
     }
 
     let checkEvents = 0;
@@ -232,6 +253,7 @@ export async function seedDemo(db: Db, userId = DEMO_USER_ID, now = new Date()):
         if (checks) {
           nextCheck += s.checkEvery;
           await log(tool, s.project, 'get_project_context', 'task_start', minute(0), s.project, 6);
+          if (n % 3 === 1) await log(tool, s.project, 'check_playbook', 'before_build', minute(3), 'new settings page', 4);
           if (n % 2 === 0) await log(tool, s.project, 'find_similar_error', 'error', minute(14), 'TypeError: Cannot read properties of undefined', n % 4 === 0 ? 2 : 0);
         }
         if (n % 3 === 0) await log(tool, s.project, 'save_lesson', 'after_fix', minute(40), null, 1);

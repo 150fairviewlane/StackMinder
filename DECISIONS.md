@@ -235,3 +235,15 @@ Reviewed every entry point (MCP, dashboard API, webhooks, OAuth callback, cron, 
 - **Switching between paid plans** (e.g. Builder to Pro) goes through Stripe's billing portal, which handles proration. New Pro subscribers can also check out directly.
 - **Scheduling:** the daily background tick runs auto-sync, then auto-PR, then alerts. With an external scheduler, pg_cron calls `/internal/cron?task=autopilot` once a day (README).
 - **Needs live check:** a real GitHub token with auto-sync and auto-PR on a real repo; Sentry and Lovable auto-sync with real accounts.
+
+# Run 3 (Dec 6, 2026): coding playbook
+
+- **One table, not two.** Playbook rules live in the existing `rules` table with new columns: `category` (stack, structure, naming, ui, integrations, workflow, testing, guardrail, general), `source` (manual, agent, starter, import), `status` (active, draft), `starter_id`, `applied_count`, `last_applied_at`. Existing rules become "general" and keep working. Row-level security is unchanged because the table is the same.
+- **No new setup for existing users.** The playbook arrives through the same `get_project_context` call agents already make, and the MCP server instructions (which most tools read automatically) were rewritten. The pasted standing instruction was updated too; the old one still works because it already calls get_project_context.
+- **New tools: `check_playbook` and `report_playbook_use`.** check_playbook is the "before building" moment. It picks rules by section words in the request (payments → integrations, page → look and feel) plus any rule sharing a word, and always includes stack and guardrail rules. Plain Postgres, no AI call, so it costs nothing extra. report_playbook_use is optional and only counts usage for the dashboard.
+- **Short rule ids** (`[id:1a2b3c4d]`, first 8 hex characters) keep the agent's context small. Matching is by prefix, inside row-level security, so a user can never count another user's rule.
+- **Drafts need approval.** Rules drafted from a project are hidden from agents until the user keeps them. This doubles as a prompt-injection guard: text from imported files never steers an agent without a human tick. Lines that look like instructions to the AI ("ignore previous instructions"), links and HTML are skipped, and only bullet lines from instruction files are read.
+- **Drafting cost.** File list + package.json + up to ~9 instruction files from GitHub, then the rule-based scan. With ANTHROPIC_API_KEY, one Haiku call on a summary capped at 12 KB (about $0.002 at most). Fine against the $2/month heavy-user target.
+- **Lovable drafting** reads the project's knowledge text (Lovable has no file-read tool we rely on) and adds Lovable's standard stack. If a Lovable project syncs to GitHub, drafting from the repo gives a richer result.
+- **Starter content** is generic and long-lived on purpose (for example "use Stripe Checkout", "decide payment success from the webhook", "row-level security on every table"). Version-specific advice was left out so starters don't go stale.
+- **Check rate:** a session where the agent called check_playbook counts as "checked".

@@ -60,11 +60,11 @@ describe('MCP server', () => {
     expect(bad.status).toBe(401);
   });
 
-  it('lists all memory tools', async () => {
+  it('lists all playbook and memory tools', async () => {
     const c = await connect(aliceKey);
     const { tools } = await c.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
-      ['find_similar_error', 'get_project_context', 'list_projects', 'list_rules', 'mark_fix_outcome', 'save_lesson', 'save_rule'].sort(),
+      ['check_playbook', 'find_similar_error', 'get_project_context', 'list_projects', 'list_rules', 'mark_fix_outcome', 'report_playbook_use', 'save_lesson', 'save_rule'].sort(),
     );
     const find = tools.find((t) => t.name === 'find_similar_error')!;
     expect(find.description).toMatch(/FIRST whenever an error/);
@@ -188,7 +188,7 @@ describe('MCP server', () => {
   it('also works with clients on the newest MCP protocol', async () => {
     const c = await connect(aliceKey, { mode: 'auto' });
     const { tools } = await c.listTools();
-    expect(tools.length).toBe(7);
+    expect(tools.length).toBe(9);
     const r = await c.callTool({ name: 'list_projects', arguments: {} });
     expect(textOf(r)).toMatch(/No projects yet/);
     await c.close();

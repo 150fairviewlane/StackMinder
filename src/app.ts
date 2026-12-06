@@ -27,6 +27,8 @@ export interface AppDeps {
   fetchImpl?: typeof fetch;
   /** Opens an MCP client to Lovable for a user (tests pass a fake). */
   lovableClient?: (userId: string) => Promise<Client>;
+  /** Playbook drafter (tests pass a fake). */
+  drafter?: import('./playbook/draft.js').Drafter;
   /** Stripe client (tests pass one; null turns payments off). */
   stripe?: Stripe | null;
   /** Rate limiter (tests pass one with their own clock). */
@@ -123,7 +125,7 @@ export function createApp(deps: AppDeps): Express {
     limitBy(limiter, 'heavy-user', LIMITS.heavyPerUser, (req) =>
       req.method === 'POST' && (/^\/projects\/[^/]+\/(import|push)/.test(req.path) || /^\/teams\/[^/]+\/invites$/.test(req.path)) ? req.user?.id : undefined),
     demoGuard,
-    apiRouter({ db: deps.db, fetchImpl: deps.fetchImpl, lovableClient: deps.lovableClient, stripe: deps.stripe }),
+    apiRouter({ db: deps.db, fetchImpl: deps.fetchImpl, lovableClient: deps.lovableClient, stripe: deps.stripe, drafter: deps.drafter }),
     apiErrorHandler,
   );
 

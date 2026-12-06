@@ -9,7 +9,9 @@ import { sendTeamInvite } from '../teams/email.js';
 import type { Client } from '@modelcontextprotocol/client';
 import { createApiKey } from '../auth/apiKeys.js';
 import { connectLovable, startLovableOAuth } from '../integrations/lovable.js';
-import { fetchLovableHistory, pushLovableKnowledge } from '../importers/lovable.js';
+import { fetchLovableHistory, pushLovableKnowledge, readLovableKnowledge } from '../importers/lovable.js';
+import { dedupe, defaultDrafter, githubSnapshot, LOVABLE_KNOWLEDGE, textSnapshot, type Drafter, type DraftRule } from '../playbook/draft.js';
+import { findStarter, STARTER_PLAYBOOKS } from '../playbook/starters.js';
 import { runSentryImport } from '../importers/sentry.js';
 import type Stripe from 'stripe';
 import { createCheckout, createPortal, createTeamCheckout, createTeamPortal, foundingOpen, PERSONAL_PRICE_KEYS, PRICE_KEYS, priceId, stripeClient } from '../billing/stripe.js';
@@ -35,6 +37,8 @@ export interface ApiDeps {
   /** Opens an MCP client to Lovable for a user (tests pass a fake). */
   lovableClient?: (userId: string) => Promise<Client>;
   stripe?: Stripe | null;
+  /** Drafts playbook rules from a project snapshot (tests pass a fake). */
+  drafter?: Drafter;
 }
 
 type Handler = (req: Request, res: Response, tx: Tx, userId: string) => Promise<unknown>;
@@ -312,9 +316,23 @@ export function apiRouter(deps: ApiDeps): Router {
     const project = uuid.optional().parse(req.query.project || undefined);
     return { rules: await mem.listRules(tx, project) };
   }));
+  const category = z.enum(mem.RULE_CATEGORIES);
   r.post('/rules', asUser(db, async (req, _res, tx, userId) => {
-    const b = z.object({ rule: z.string().trim().min(1).max(1000), reason: z.string().max(1000).optional(), project_id: uuid.nullable().optional() }).parse(req.body);
-    return { rule: await mem.saveRule(tx, userId, { rule: b.rule, reason: b.reason, projectId: b.project_id, tool: 'dashboard' }) };
+    const b = z.object({ rule: z.string().trim().min(1).max(1000), reason: z.string().max(1000).optional(), project_id: uuid.nullable().optional(), category: category.optional() }).parse(req.body);
+    return { rule: await mem.saveRule(tx, userId, { rule: b.rule, reason: b.reason, projectId: b.project_id, category: b.category, tool: 'dashboard' }) };
+  }));
+  r.patch('/rules/:id', asUser(db, async (req, _res, tx) => {
+    const b = z
+      .object({
+        rule: z.string().trim().min(1).max(1000).optional(),
+        reason: z.string().max(1000).nullable().optional(),
+        category: category.optional(),
+        project_id: uuid.nullable().optional(),
+      })
+      .parse(req.body);
+    const updated = await mem.updateRule(tx, uuid.parse(req.params.id), { rule: b.rule, reason: b.reason, category: b.category, projectId: b.project_id });
+    if (!updated) throw new HttpError(404, 'Rule not found.');
+    return { rule: updated };
   }));
   r.delete('/rules/:id', asUser(db, async (req, _res, tx) => {
     if (!(await mem.deleteRule(tx, uuid.parse(req.params.id)))) throw new HttpError(404, 'Rule not found.');
@@ -332,7 +350,7 @@ export function apiRouter(deps: ApiDeps): Router {
         lessons: (await tx.query(`select l.id, p.name as project, l.title, l.problem, l.error_signature as error, l.fix, l.tags, l.tool,
                                          l.source, l.status, l.times_seen, l.fix_worked_count, l.fix_failed_count, l.occurred_at, l.last_seen_at
                                     from lessons l left join projects p on p.id = l.project_id order by p.name nulls first, l.occurred_at`)).rows,
-        rules: (await tx.query(`select r.rule, r.reason, p.name as project, r.created_at from rules r left join projects p on p.id = r.project_id order by p.name nulls first`)).rows,
+        rules: (await tx.query(`select r.rule, r.reason, r.category, p.name as project, r.created_at from rules r left join projects p on p.id = r.project_id where r.status = 'active' order by p.name nulls first`)).rows,
       }));
       const stamp = data.exported_at.slice(0, 10);
       if (format === 'json') {
@@ -375,13 +393,15 @@ export function apiRouter(deps: ApiDeps): Router {
         exists (select 1 from api_keys where last_used_at is not null) as connected,
         exists (select 1 from check_events where mcp_tool in ('get_project_context', 'find_similar_error')) as instruction,
         exists (select 1 from lessons) as lesson,
-        exists (select 1 from import_runs) as imported`)
+        exists (select 1 from import_runs) as imported,
+        exists (select 1 from rules where status = 'active') as playbook`)
     ).rows[0];
     const steps = [
       { key: 'key', title: 'Create a key for your first AI tool', done: f.key, href: '#/setup' },
       { key: 'connected', title: 'Connect DejaFixed in that tool', done: f.connected, href: '#/setup' },
       { key: 'instruction', title: 'Paste the standing instruction, then start a task', done: f.instruction, href: '#/setup' },
       { key: 'lesson', title: 'Save your first lesson (an agent does it after a fix, or add one yourself)', done: f.lesson, href: '#/memories?new=1' },
+      { key: 'playbook', title: 'Optional: set up your playbook (one tap: pick a starter, or build it from your best project)', done: f.playbook, href: '#/playbook', optional: true },
       { key: 'import', title: 'Optional: import past fixes from GitHub, Lovable or Sentry', done: f.imported, href: '#/integrations', optional: true },
     ];
     return { steps, done: steps.filter((s) => !s.optional).every((s) => s.done) };
@@ -524,6 +544,136 @@ export function apiRouter(deps: ApiDeps): Router {
       next(err instanceof HttpError ? err : new HttpError(502, `Lovable did not accept the update: ${(err as Error).message}`));
     }
   });
+
+  // --- Playbook (rules about how to build, plus guardrails) ----------------
+  // Starter playbooks are applied with one tap. "Build from my best project"
+  // drafts rules from an existing project; drafts stay hidden from agents
+  // until the user keeps them.
+  const scopeBody = z.object({ project_id: uuid.nullable().optional() });
+
+  r.get('/playbook', asUser(db, async (req, _res, tx) => {
+    const project = uuid.optional().parse(req.query.project || undefined);
+    const rules = await mem.listRules(tx, project, { includeDrafts: true });
+    const applied = (
+      await tx.query(`select starter_id, project_id, count(*)::int as n from rules where starter_id is not null group by 1, 2`)
+    ).rows as { starter_id: string; project_id: string | null; n: number }[];
+    return {
+      rules: rules.filter((r) => r.status === 'active'),
+      drafts: rules.filter((r) => r.status === 'draft'),
+      categories: mem.RULE_CATEGORIES.map((id) => ({ id, label: mem.CATEGORY_LABELS[id] })),
+      starters: STARTER_PLAYBOOKS.map((s) => ({
+        id: s.id,
+        name: s.name,
+        summary: s.summary,
+        fits: s.fits,
+        rules: s.rules,
+        applied_to: applied.filter((a) => a.starter_id === s.id).map((a) => a.project_id),
+      })),
+    };
+  }));
+
+  r.post('/playbook/starters/:id', asUser(db, async (req, _res, tx, userId) => {
+    const starter = findStarter(String(req.params.id));
+    if (!starter) throw new HttpError(404, 'No starter playbook with that name.');
+    const { project_id } = scopeBody.parse(req.body ?? {});
+    if (project_id && !(await mem.findProject(tx, project_id))) throw new HttpError(404, 'Project not found.');
+    let added = 0;
+    for (const sr of starter.rules) {
+      const r2 = await mem.saveRule(tx, userId, {
+        rule: sr.rule,
+        reason: sr.reason,
+        category: sr.category,
+        projectId: project_id ?? null,
+        source: 'starter',
+        starterId: starter.id,
+        tool: 'dashboard',
+      });
+      if (r2.created) added++;
+    }
+    return { added, total: starter.rules.length };
+  }));
+
+  r.delete('/playbook/starters/:id', asUser(db, async (req, _res, tx) => {
+    const { project_id } = scopeBody.parse(req.query.project_id ? { project_id: req.query.project_id } : {});
+    const res2 = await tx.query(
+      `delete from rules where starter_id = $1 and project_id is not distinct from $2 and source = 'starter'`,
+      [String(req.params.id), project_id ?? null],
+    );
+    return { removed: res2.rowCount ?? 0 };
+  }));
+
+  // Draft a playbook from one existing project (GitHub repository or Lovable project).
+  r.post('/playbook/draft', async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const b = z
+        .object({
+          source: z.enum(['github', 'lovable']),
+          repo: z.string().trim().max(300).optional(),
+          project_id: uuid.optional(),
+          scope: z.enum(['all', 'project']).default('all'),
+        })
+        .parse(req.body);
+      const project = b.project_id ? await withUser(db, userId, (tx) => mem.findProject(tx, b.project_id!)) : null;
+      if (b.project_id && !project) throw new HttpError(404, 'Project not found.');
+      if (b.scope === 'project' && !project) throw new HttpError(400, 'Pick the project these rules are for.');
+
+      let drafts: DraftRule[];
+      if (b.source === 'github') {
+        const repo = parseRepo(b.repo || project?.github_repo || '');
+        if (!repo) throw new HttpError(400, 'Enter the GitHub repository, like yourname/your-app.');
+        const token = await getSecret(db, userId, 'github');
+        if (!token) throw new HttpError(400, 'Connect GitHub on the Integrations page first.');
+        try {
+          const snap = await githubSnapshot({ token, repo, fetchImpl: deps.fetchImpl });
+          drafts = await (deps.drafter ?? defaultDrafter())(snap);
+        } catch (err) {
+          if (err instanceof HttpError) throw err;
+          throw new HttpError(502, `Could not read ${repo} on GitHub: ${(err as Error).message}`);
+        }
+      } else {
+        if (!project) throw new HttpError(400, 'Pick the Lovable project to read.');
+        await lovableProject(userId, project.id);
+        const client = await lovable(userId);
+        let knowledge = '';
+        try {
+          knowledge = await readLovableKnowledge(client, project.lovable_project_id!);
+        } finally {
+          await client.close().catch(() => {});
+        }
+        const lovableStack = findStarter('lovable-supabase')!.rules
+          .filter((r) => r.category === 'stack')
+          .map((r) => ({ rule: r.rule, category: r.category, evidence: 'Lovable\'s standard stack' }));
+        const fromKnowledge = knowledge ? await (deps.drafter ?? defaultDrafter())(textSnapshot(LOVABLE_KNOWLEDGE, knowledge)) : [];
+        drafts = dedupe([...lovableStack, ...fromKnowledge]);
+      }
+
+      const saved = await withUser(db, userId, async (tx) => {
+        const out: mem.Rule[] = [];
+        for (const d of drafts.slice(0, 30)) {
+          const r2 = await mem.saveRule(tx, userId, {
+            rule: d.rule,
+            reason: `Found in ${d.evidence}`,
+            category: d.category,
+            projectId: b.scope === 'project' ? project!.id : null,
+            source: 'import',
+            status: 'draft',
+            tool: b.source,
+          });
+          if (r2.created) out.push(r2);
+        }
+        return out;
+      });
+      res.json({ drafts: saved, found: drafts.length });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  r.post('/playbook/review', asUser(db, async (req, _res, tx) => {
+    const b = z.object({ keep: z.array(uuid).max(200).default([]), discard: z.array(uuid).max(200).default([]) }).parse(req.body);
+    return await mem.reviewDrafts(tx, b.keep, b.discard);
+  }));
 
   // --- Sentry --------------------------------------------------------------
   r.post('/projects/:id/import/sentry', async (req, res, next) => {
