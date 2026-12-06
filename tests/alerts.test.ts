@@ -112,11 +112,11 @@ describe('weekly digest', () => {
       await refreshAlerts(tx, u, NOW);
       return buildDigest(tx, NOW);
     });
-    expect(d.subject).toBe('DejaFixed: memory answered 1 error this week');
+    expect(d.subject).toBe('DejaFixed: 1 repeat bug stopped this week');
     expect(d.html).toContain('&lt;script&gt;');
     expect(d.html).not.toContain('<script>alert');
     expect(d.html).toContain('Worth a look');
-    expect(d.text).toMatch(/Errors answered from memory: 1/);
+    expect(d.text).toMatch(/Repeat bugs stopped: 1 \(1 answered from memory, 0 live errors matched/);
   });
 
   it('sends once per week per user and keeps an outbox without an email provider', async () => {

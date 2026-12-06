@@ -250,6 +250,9 @@ describe('end to end through the app', () => {
     const alerts = (await request(app).get('/api/alerts').set(as('dave'))).body.alerts;
     expect(alerts[0].kind).toBe('production_match');
     expect(alerts.map((a: { title: string }) => a.title)).toContain("Known fix for a live error: Vercel build failed: Module not found: Can't resolve './components/Header'");
+    // The "repeat bugs stopped" counter counts the live match.
+    const stats = (await request(app).get('/api/stats').set(as('dave')).expect(200)).body;
+    expect(stats).toMatchObject({ live: 1, repeat_bugs_stopped: 1, repeat_bugs_stopped_30: 1 });
     // Secrets never stored.
     expect(JSON.stringify((await db.query('select * from lessons')).rows)).not.toContain('sk-proj-abcDEF');
     // Running again adds nothing new.

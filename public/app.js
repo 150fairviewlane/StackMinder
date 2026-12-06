@@ -240,27 +240,51 @@ async function route() {
 // ---------------------------------------------------------------------------
 
 async function renderHome() {
-  const [{ projects }, { tools }, alerts, onboarding] = await Promise.all([
+  const [{ projects }, { tools }, alerts, onboarding, stats] = await Promise.all([
     api('/projects'),
     api('/check-rate'),
     api('/alerts').catch(() => ({ alerts: [] })),
     api('/onboarding').catch(() => null),
+    api('/stats').catch(() => null),
   ]);
   const name = me.profile?.display_name || '';
   show($app, 
     h('div.spread', h('div.stack', h('h1', name ? `Hi ${name}` : 'Your memory'), h('p.lead', `${me.usage.memories} lessons across ${me.usage.projects} project${me.usage.projects === 1 ? '' : 's'}, shared by ${me.usage.tools} connected tool${me.usage.tools === 1 ? '' : 's'}.`)),
       h('div.row', h('a.btn.primary', { href: '#/memories?new=1' }, 'Add a lesson'), h('button.btn', { onclick: newProject }, 'New project'))),
     renderOnboarding(onboarding),
+    renderStats(stats),
     renderAlerts(alerts.alerts),
     h('section.stack', h('h2', 'Projects'),
       projects.length
         ? h('div.grid', projects.map((p) => h('a.card', { href: `#/project/${p.id}`, style: 'text-decoration:none;color:inherit' },
             h('h3', p.name), p.description ? h('p.small.muted', p.description) : null,
             h('p.small', `${p.lesson_count} lesson${p.lesson_count === 1 ? '' : 's'}`),
-            h('div.tags', p.team_name ? h('span.pill', `Team: ${p.team_name}`) : null, p.github_repo ? h('span.pill.gray', 'GitHub') : null, p.lovable_project_id ? h('span.pill.gray', 'Lovable') : null, p.sentry_project ? h('span.pill.gray', 'Sentry') : null))))
+            h('div.tags', p.team_name ? h('span.pill', `Team: ${p.team_name}`) : null, p.github_repo ? h('span.pill.gray', 'GitHub') : null, p.lovable_project_id ? h('span.pill.gray', 'Lovable') : null, p.sentry_project ? h('span.pill.gray', 'Sentry') : null, p.supabase_project_ref ? h('span.pill.gray', 'Supabase') : null, p.vercel_project ? h('span.pill.gray', 'Vercel') : null, p.stripe_watch ? h('span.pill.gray', 'Stripe') : null, p.inbox_address ? h('span.pill.gray', 'Inbox') : null))))
         : h('div.empty', 'No projects yet. They appear when an AI tool saves its first lesson, or you can add one.')),
     renderCheckRate(tools),
   );
+}
+
+/** The "repeat bugs stopped" counter: what DejaFixed has prevented, made visible. */
+function renderStats(s) {
+  if (!s) return null;
+  const tile = (n, label, sub) => h('div.card.stat-tile', h('span.stat', String(n)), h('b.small', label), sub ? h('span.tiny.muted', sub) : null);
+  return h('section.grid.stats',
+    tile(s.repeat_bugs_stopped, 'repeat bugs stopped', s.repeat_bugs_stopped_30 ? `${s.repeat_bugs_stopped_30} in the last 30 days` : 'An agent found a fix you already had, or a live error matched one'),
+    tile(s.live, 'live errors matched to a known fix', 'From Sentry, Supabase, Vercel, Stripe, CI and your alert inbox'),
+    tile(s.held, 'remembered fixes that held', 'Agents confirmed a remembered fix worked again'),
+    tile(s.rules_followed, 'times your playbook was followed', null));
+}
+
+/** A ready-to-paste message for any AI tool: the error and the fix that worked. */
+function fixPrompt(l) {
+  if (!l.fix) {
+    return [`This error showed up in ${l.project_name || 'my app'}: ${l.title}`, l.problem || '', l.error_signature ? `Error: ${l.error_signature}` : '',
+      'Find the cause and fix it. When it works, save the fix to DejaFixed with save_lesson so it is remembered.'].filter(Boolean).join('\n');
+  }
+  return [`This problem is back: ${l.title}`, l.problem ? `What happened before: ${l.problem}` : '',
+    `Last time${l.project_name ? ` (in ${l.project_name}, ${fmtDate(l.occurred_at)})` : ''} this fixed it:`, l.fix, '',
+    `Apply the same fix here, check that it works, and tell me what you changed. Then call mark_fix_outcome with lesson_id ${l.id} (from my DejaFixed memory).`].filter((x) => x !== '').join('\n');
 }
 
 function renderOnboarding(o) {
@@ -284,7 +308,8 @@ function renderAlerts(alerts) {
   const SHOW = 4; // the most important first; the rest behind "Show more"
   const card = (a) => h('div.alert', h('span.dot', { class: a.kind }),
     h('div.stack', { style: 'gap:4px;flex:1' }, h('b', a.title), a.body ? h('p.small', a.body) : null,
-      a.project_name ? h('span.tiny.muted', a.project_name) : null),
+      a.project_name ? h('span.tiny.muted', a.project_name) : null,
+      a.kind === 'production_match' ? h('div', h('button.btn.small.primary', { onclick: () => copy(`${a.title}\n${a.body}\n\nApply that fix in ${a.project_name || 'this project'}, check it works, and tell me what you changed.`, 'Fix prompt copied') }, 'Copy fix prompt')) : null),
     h('button.btn.small', { onclick: async (e) => { await api(`/alerts/${a.id}/dismiss`, { method: 'POST' }); e.target.closest('.alert').remove(); } }, 'Dismiss'));
   const section = h('section.stack', h('h2', 'Heads up'), alerts.slice(0, SHOW).map(card));
   if (alerts.length > SHOW) {
@@ -371,6 +396,7 @@ function lessonCard(l, { onChange } = {}) {
   return h('article.lesson',
     h('div.spread', h('h3', l.title, l.matched_by === 'meaning' ? h('span.pill.gray', { style: 'margin-left:8px;font-size:12px' }, 'similar meaning') : null),
       h('div.row', { style: 'gap:6px' },
+        h('button.btn.small.primary', { onclick: () => copy(fixPrompt(l), 'Fix prompt copied'), title: 'Copies a message you can paste into any AI tool' }, l.fix ? 'Copy fix prompt' : 'Copy prompt to fix it'),
         h('button.btn.small', { onclick: () => editLesson(l, onChange) }, 'Edit'),
         h('button.btn.small.danger', { onclick: async () => {
           if (!confirm('Delete this lesson? This cannot be undone.')) return;
@@ -421,14 +447,22 @@ async function renderMemories() {
     const qs = new URLSearchParams();
     if (proj.value) qs.set('project', proj.value);
     let lessons;
+    let library = [];
     if (text.length > 40 || /error|exception|failed|cannot/i.test(text)) {
       qs.set('q', text);
-      lessons = (await api('/search?' + qs)).results;
+      const r = await api('/search?' + qs);
+      lessons = r.results;
+      library = r.library || [];
     } else {
       if (text) qs.set('q', text);
       lessons = (await api('/lessons?' + qs)).lessons;
     }
-    list.replaceChildren(...(lessons.length ? lessons.map((l) => lessonCard(l, { onChange: load })) : [h('div.empty', text ? 'Nothing matches that yet.' : 'No lessons yet.')]));
+    list.replaceChildren(...(lessons.length ? lessons.map((l) => lessonCard(l, { onChange: load })) : [h('div.empty', text ? (library.length ? 'Nothing in your own memory yet.' : 'Nothing matches that yet.') : 'No lessons yet.')]),
+      ...(library.length ? [h('h2', { style: 'margin-top:12px' }, 'From the DejaFixed library'), h('p.small.muted', 'Common fixes for errors many builders hit. General advice, not from your projects.'),
+        ...library.map((f) => h('article.lesson', h('h3', f.title), h('div.fix', h('b', 'Fix: '), f.fix),
+          h('div.row', { style: 'gap:6px' },
+            h('button.btn.small.primary', { onclick: () => copy(`I am getting this error:\n${text}\n\nA common fix is: ${f.fix}\n\nCheck that it fits, apply it, and tell me what you changed.`, 'Fix prompt copied') }, 'Copy fix prompt'),
+            h('button.btn.small', { onclick: async (e) => { try { await api(`/library/${f.id}/adopt`, { method: 'POST', body: { project_id: proj.value || null } }); e.target.textContent = 'Saved'; e.target.disabled = true; toast('Saved to your memory'); } catch (err) { showError(err); } } }, 'Save to my memory'))))] : []));
   };
   let t;
   q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(load, 300); });
@@ -462,7 +496,7 @@ function autopilotCard(p, reload) {
   file.addEventListener('change', () => save({ auto_push_file: file.value || null }));
   return h('div.card.soft', h('div.spread', h('h3', 'Autopilot'), allowed ? null : h('a.pill', { href: '#/account' }, 'Pro')),
     h('p.small', allowed ? 'Keep this project\'s memory up to date without pressing buttons.' : 'With Pro, DejaFixed imports new history every night and refreshes the lessons pull request every week.'),
-    h('label.check', sync, 'Import new history every night (GitHub, Lovable, Sentry)'),
+    h('label.check', sync, 'Every night: import new history and check live errors against your fixes (GitHub, Lovable, Sentry, Supabase, Vercel, Stripe, GitHub Actions)'),
     p.last_auto_sync_at ? h('p.tiny.muted', `Last nightly import ${ago(p.last_auto_sync_at)}`) : null,
     h('label', 'Lessons pull request', file));
 }
@@ -477,8 +511,20 @@ async function downloadExport(format) {
   } catch (err) { showError(err); }
 }
 
+function inboxCard(p, enabled) {
+  const out = h('div.stack');
+  const showAddress = (address) => show(out, copyBox(null, address, 'Copy address'),
+    h('p.tiny.muted', 'Tip: in Gmail, Settings > Forwarding, or a filter "from:(vercel.com OR render.com) subject:failed" that forwards here.'));
+  if (p.inbox_address) showAddress(p.inbox_address);
+  else if (enabled) show(out, h('div', h('button.btn', { onclick: async () => {
+    try { const { address } = await api(`/projects/${p.id}/inbox`, { method: 'POST' }); showAddress(address); } catch (err) { showError(err); }
+  } }, 'Get this project\'s address')));
+  else show(out, h('p.small.muted', 'Not switched on yet on this server.'));
+  return h('div.card.soft', h('h3', 'Alert inbox'), h('p.small', 'Forward failure emails from any service here. DejaFixed reads the error and checks your memory.'), out);
+}
+
 async function renderProject(id) {
-  const { projects } = await api('/projects');
+  const { projects, inbox_enabled: inboxEnabled } = await api('/projects');
   const p = projects.find((x) => x.id === id);
   if (!p) return show($app, h('div.empty', 'Project not found.'));
   const [{ lessons }, { rules }, { runs }] = await Promise.all([api(`/lessons?project=${id}`), api(`/rules?project=${id}`), api('/imports')]);
@@ -502,6 +548,12 @@ async function renderProject(id) {
           importBtn('github', 'From GitHub', connected.has('github') && p.github_repo, 'Connect GitHub and add the repository in Settings'),
           importBtn('lovable', 'From Lovable', connected.has('lovable') && p.lovable_project_id, 'Connect Lovable and add the Lovable project id in Settings'),
           importBtn('sentry', 'From Sentry', connected.has('sentry') && p.sentry_project, 'Connect Sentry and add the Sentry project in Settings')),
+        h('p.small', { style: 'margin-top:8px' }, 'Live errors (matched to fixes you already know):'),
+        h('div.row',
+          importBtn('supabase', 'Supabase logs', connected.has('supabase') && p.supabase_project_ref, 'Connect Supabase and add the project ref in Settings'),
+          importBtn('vercel', 'Vercel builds', connected.has('vercel') && p.vercel_project, 'Connect Vercel and add the Vercel project in Settings'),
+          importBtn('stripe', 'Stripe', connected.has('stripe') && p.stripe_watch, 'Connect Stripe and turn on "Watch Stripe" in Settings'),
+          importBtn('github_actions', 'GitHub Actions', connected.has('github') && p.github_repo, 'Connect GitHub and add the repository in Settings')),
         runs.filter((r) => r.project_name === p.name).slice(0, 3).map((r) => h('p.tiny.muted', `${r.source}: ${r.status}, ${r.lessons_created} new lesson${r.lessons_created === 1 ? '' : 's'} (${ago(r.started_at)})${r.error ? ' - ' + r.error : ''}`))),
       h('div.card.soft', h('h3', 'Push lessons into the project'), h('p.small', 'Write these lessons into replit.md or AGENTS.md through a GitHub pull request you approve. Agents read those files on every task.'),
         h('div.row',
@@ -509,7 +561,8 @@ async function renderProject(id) {
           h('button.btn', { disabled: !(connected.has('github') && p.github_repo), onclick: () => pushMode(p, 'AGENTS.md') }, 'AGENTS.md'),
           h('button.btn', { disabled: !(connected.has('github') && p.github_repo), onclick: () => pushMode(p, 'CLAUDE.md') }, 'CLAUDE.md'),
           h('button.btn', { disabled: !(connected.has('lovable') && p.lovable_project_id), onclick: () => pushLovable(p) }, 'Lovable knowledge'))),
-      autopilotCard(p, reload)),
+      autopilotCard(p, reload),
+      inboxCard(p, inboxEnabled)),
     h('section.stack', h('div.spread', h('h2', 'Playbook'), h('a.btn.small', { href: '#/playbook' }, 'Edit playbook')),
       rules.length ? h('ul', { style: 'margin:0;padding-left:20px' }, rules.map((r) => h('li', r.rule, r.project_id ? '' : ' (all projects)'))) : h('p.muted.small', 'No playbook rules yet. Pick a starter or build one from your best project on the Playbook page.')),
     h('section.stack', h('div.spread', h('h2', `Lessons (${lessons.length})`), h('button.btn.small', { onclick: () => editLesson(null, reload, { project_id: id }) }, 'Add')),
@@ -525,15 +578,24 @@ function editProject(p, onChange) {
     lovable_project_id: h('input', { type: 'text', value: p.lovable_project_id || '', placeholder: 'from the Lovable project URL' }),
     sentry_org: h('input', { type: 'text', value: p.sentry_org || '', placeholder: 'organization slug' }),
     sentry_project: h('input', { type: 'text', value: p.sentry_project || '', placeholder: 'project slug' }),
+    supabase_project_ref: h('input', { type: 'text', value: p.supabase_project_ref || '', placeholder: 'e.g. abcdefghijklmnopqrst' }),
+    vercel_project: h('input', { type: 'text', value: p.vercel_project || '', placeholder: 'Vercel project name' }),
+    vercel_team: h('input', { type: 'text', value: p.vercel_team || '', placeholder: 'team id or slug (optional)' }),
   };
+  const stripeWatch = h('input', { type: 'checkbox', checked: Boolean(p.stripe_watch) });
+  const actionsWatch = h('input', { type: 'checkbox', checked: Boolean(p.actions_watch) });
   const teams = (me.teams || []);
   const share = h('select', h('option', { value: '' }, 'Only me (private)'), teams.map((t) => h('option', { value: t.id, selected: p.team_id === t.id }, `Shared with ${t.name}`)));
   if (p.team_id && !teams.some((t) => t.id === p.team_id)) share.append(h('option', { value: p.team_id, selected: true }, `Shared with ${p.team_name || 'a team'}`));
   dialog('Project settings', h('div.stack', h('label', 'Name', f.name),
     teams.length || p.team_id ? h('label', 'Who can see this project', share, h('span.tiny.muted', 'Team members can read and add lessons and rules in shared projects.')) : null, h('label', 'Description', f.description), h('label', 'GitHub repository', f.github_repo),
-    h('label', 'Lovable project id', f.lovable_project_id), h('div.row', h('label', { style: 'flex:1' }, 'Sentry organization', f.sentry_org), h('label', { style: 'flex:1' }, 'Sentry project', f.sentry_project))), (close) => [
+    h('label', 'Lovable project id', f.lovable_project_id), h('div.row', h('label', { style: 'flex:1' }, 'Sentry organization', f.sentry_org), h('label', { style: 'flex:1' }, 'Sentry project', f.sentry_project)),
+    h('label', 'Supabase project ref', f.supabase_project_ref),
+    h('div.row', h('label', { style: 'flex:1' }, 'Vercel project', f.vercel_project), h('label', { style: 'flex:1' }, 'Vercel team', f.vercel_team)),
+    h('label.check', stripeWatch, 'Watch Stripe for this project (the Stripe account connected on Integrations)'),
+    h('label.check', actionsWatch, 'Check GitHub Actions failures every night (Pro autopilot)')), (close) => [
     h('button.btn.primary', { onclick: async () => {
-      const body = {};
+      const body = { stripe_watch: stripeWatch.checked, actions_watch: actionsWatch.checked };
       for (const [k, el] of Object.entries(f)) body[k] = el.value.trim() || (k === 'name' ? p.name : null);
       if (teams.length || p.team_id) body.team_id = share.value || null;
       try { await api(`/projects/${p.id}`, { method: 'PATCH', body }); close(); toast('Saved'); onChange(); } catch (err) { showError(err); }
@@ -811,11 +873,17 @@ async function renderSetup() {
 
 const INTEGRATIONS = [
   { id: 'github', name: 'GitHub', what: 'Imports fix commits, replit.md and .agents/memory, and opens pull requests in push mode.',
-    how: ['On GitHub, open Settings, Developer settings, Personal access tokens, Fine-grained tokens, Generate new token.', 'Repository access: choose your app repositories.', 'Permissions: Contents (Read and write), Pull requests (Read and write), Metadata (Read).', 'Generate, copy the token, and paste it below.'] },
+    how: ['On GitHub, open Settings, Developer settings, Personal access tokens, Fine-grained tokens, Generate new token.', 'Repository access: choose your app repositories.', 'Permissions: Contents (Read and write), Pull requests (Read and write), Actions (Read, for failed test and build runs), Metadata (Read).', 'Generate, copy the token, and paste it below.'] },
   { id: 'lovable', name: 'Lovable', oauth: true, what: 'Imports chat history and edits, and can add lessons to project knowledge.',
     how: ['Click "Connect Lovable" and sign in to Lovable. Approve DejaFixed.', 'You come back here automatically.', 'Then add the Lovable project id (from the project address in Lovable) in each project\'s Settings.'] },
   { id: 'sentry', name: 'Sentry', what: 'Imports production errors and links them to fixes you already know.',
     how: ['In Sentry, open Settings, Developer Settings (or User Auth Tokens), Create New Token.', 'Scopes: project:read, event:read, org:read.', 'Paste the token below, then add the organization and project slugs in each project\'s Settings.'] },
+  { id: 'supabase', name: 'Supabase', what: 'Reads database, Edge Function and sign-in errors from your logs (last 24 hours each time) and security advisor warnings, and matches them to fixes you already know.',
+    how: ['In Supabase, click your avatar, then Account preferences, then Access Tokens, and Generate new token.', 'Name it DejaFixed. If you can choose permissions, read access to logs and advisors is enough.', 'Paste the token (starts with sbp_) below, then add the project ref (the letters after /project/ in your Supabase address) in each project\'s Settings.'] },
+  { id: 'vercel', name: 'Vercel', what: 'Reads failed deployments and the error lines from their build logs.',
+    how: ['In Vercel, open Account Settings, then Tokens, and create a token named DejaFixed (scope: your team, if you use one).', 'Paste it below, then add the Vercel project name (and team id if it is a team project) in each project\'s Settings.'] },
+  { id: 'stripe', name: 'Stripe (your own app\'s account)', what: 'Spots webhooks Stripe could not deliver, endpoints Stripe switched off, and payments that failed because of the code (not customers\' cards). Customer details are never stored.',
+    how: ['In the Stripe dashboard, open Developers, then API keys, then "Create restricted key".', 'Name it DejaFixed. Set Events: Read and Webhook Endpoints: Read. Leave everything else at None.', 'Paste the key (starts with rk_) below, then turn on "Watch Stripe" in the project that uses this Stripe account.'] },
 ];
 
 async function renderIntegrations() {
@@ -824,7 +892,10 @@ async function renderIntegrations() {
   if (location.hash.includes('lovable=failed')) toast('Lovable sign-in did not finish. Please try again.');
   show($app, 
     h('h1', 'Integrations'),
-    h('p.lead', 'Let DejaFixed read your history so memory fills itself.'),
+    h('p.lead', 'Let DejaFixed read your history and live errors, so memory fills itself and repeat bugs get caught.'),
+    h('div.card.soft.stack', h('h3', 'Alert inbox (no setup)'),
+      h('p.small', 'Every project has its own email address. Forward any failure email to it (from Netlify, Render, Railway, Firebase, an uptime monitor, anything), or set up an automatic forwarding rule in your email. DejaFixed reads the error and tells you if you have fixed it before.'),
+      h('p.small', 'Open a project to get its address.')),
     ...INTEGRATIONS.map((i) => {
       const input = h('input', { type: 'password', placeholder: 'Paste token', autocomplete: 'off' });
       return h('div.card',

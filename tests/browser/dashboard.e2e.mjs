@@ -101,11 +101,21 @@ try {
   await page.waitForTimeout(800);
   check(!(await visible('Browser test: Vite env var missing')), 'delete removes it');
 
+  // Library: a common error with nothing in memory yet
+  await go('#/memories');
+  await page.getByPlaceholder(/Search lessons/).fill('Error: Hydration failed because the server rendered HTML didn\'t match the client');
+  await page.waitForTimeout(1200);
+  check(await visible('From the DejaFixed library') && await visible('Next.js hydration mismatch'), 'search shows a library fix for a common error');
+
   // Project page
   await go('#/');
+  check(await visible('repeat bugs stopped'), 'overview shows the repeat bugs stopped counter');
+  await page.screenshot({ path: 'docs/screenshots/ipad-overview-counter.png', fullPage: false });
   await page.locator('a.card', { hasText: 'Client Portal' }).click();
   await page.waitForTimeout(900);
   check(await visible('Import history') && await visible('Copy context pack'), 'project page shows imports and context pack');
+  check(await visible('Supabase logs') && await visible('Vercel builds') && await visible('Alert inbox'), 'project page offers live error sources and the alert inbox');
+  check(await page.getByRole('button', { name: /Copy fix prompt|Copy prompt to fix it/ }).first().isVisible(), 'lessons have a copy-prompt button (fix card)');
 
   // Setup: tabs and the standing instruction; demo cannot create keys
   await go('#/setup');
@@ -113,6 +123,14 @@ try {
   await page.getByRole('button', { name: 'Claude Code' }).click();
   await page.waitForTimeout(300);
   check(await visible('claude mcp add'), 'Claude Code tab shows its command');
+  check(await visible('One tap, no key'), 'one-tap sign-in is the default way to connect');
+  await page.screenshot({ path: 'docs/screenshots/ipad-setup-one-tap.png', fullPage: false });
+  await page.getByRole('button', { name: 'Codex' }).click();
+  await page.waitForTimeout(300);
+  check(await visible('codex mcp add dejafixed --url'), 'Codex tab shows its command');
+  await page.getByRole('link', { name: /Use a key instead/ }).click();
+  await page.waitForTimeout(300);
+  check(await visible('bearer_token_env_var'), 'Codex key fallback shows the config file lines');
   await page.getByRole('button', { name: /Create .* key/ }).first().click();
   await page.waitForTimeout(600);
   check(await visible('Not available in the demo'), 'demo cannot create keys');
@@ -153,6 +171,16 @@ try {
     await go(hash);
     check(await visible(text), `${hash} opens`);
   }
+  await go('#/integrations');
+  check(await visible('Supabase') && await visible('Vercel') && await visible('Stripe (your own app') && await visible('Alert inbox (no setup)'), 'integrations lists the new sources');
+  await go('#/account');
+  check(await visible('Delete my account') && await visible('Privacy policy'), 'account page has delete account and legal links');
+  await page.goto(`${base}/privacy`);
+  check(await page.getByRole('heading', { name: 'Privacy policy' }).isVisible(), 'privacy policy page opens');
+  await page.goto(`${base}/terms`);
+  check(await page.getByRole('heading', { name: 'Terms of service' }).isVisible(), 'terms page opens');
+  await page.goto(`${base}/`);
+  await page.waitForTimeout(800);
 
   // Phone size: nothing wider than the screen
   await page.setViewportSize({ width: 390, height: 844 });

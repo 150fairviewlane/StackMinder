@@ -540,6 +540,21 @@ export function apiRouter(deps: ApiDeps): Router {
     }
   });
 
+  // --- "Repeat bugs stopped" counter -----------------------------------------
+  r.get('/stats', asUser(db, async (_req, _res, tx) => {
+    const s = (
+      await tx.query(`select
+        (select count(*) from check_events where mcp_tool = 'find_similar_error' and result_count > 0)::int as answered,
+        (select count(*) from check_events where mcp_tool = 'find_similar_error' and result_count > 0 and created_at >= now() - interval '30 days')::int as answered_30,
+        (select count(*) from alerts where kind = 'production_match' and lesson_id is not null)::int as live,
+        (select count(*) from alerts where kind = 'production_match' and lesson_id is not null and created_at >= now() - interval '30 days')::int as live_30,
+        (select count(*) from fix_outcomes where worked)::int as held,
+        (select count(*) from lessons where source = 'library')::int as from_library,
+        (select coalesce(sum(applied_count), 0) from rules)::int as rules_followed`)
+    ).rows[0];
+    return { ...s, repeat_bugs_stopped: s.answered + s.live, repeat_bugs_stopped_30: s.answered_30 + s.live_30 };
+  }));
+
   // --- Alerts and digest ---------------------------------------------------
   r.get('/alerts', asUser(db, async (_req, _res, tx) => ({ alerts: await openAlerts(tx) })));
 

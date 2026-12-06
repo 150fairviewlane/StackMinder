@@ -89,3 +89,5 @@ dialog form,dialog .dlg{padding:22px;display:flex;flex-direction:column;gap:14px
 .checklist li.next a { font-weight: 600; }
 .status.ok { color: #15803D; }
 @media (max-width: 900px) { .nav a { padding: 10px 8px; } }
+
+.stats{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}.stat-tile{display:flex;flex-direction:column;gap:2px}.stat-tile .stat{font:700 30px 'Space Grotesk',system-ui,sans-serif;color:var(--brand-ink,#3730A3)}

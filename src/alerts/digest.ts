@@ -11,7 +11,7 @@ export interface Digest {
   subject: string;
   html: string;
   text: string;
-  stats: { checks: number; hits: number; saved: number; worked: number };
+  stats: { checks: number; hits: number; saved: number; worked: number; live: number; stopped: number };
 }
 
 const esc = (s: unknown) =>
@@ -32,10 +32,14 @@ export async function buildDigest(tx: Tx, now = new Date(), opts: { unsubscribeU
          (select count(*) from check_events where created_at >= $1 and mcp_tool in ('find_similar_error','get_project_context'))::int as checks,
          (select count(*) from check_events where created_at >= $1 and mcp_tool = 'find_similar_error' and result_count > 0)::int as hits,
          (select count(*) from lessons where created_at >= $1)::int as saved,
-         (select count(*) from fix_outcomes where created_at >= $1 and worked)::int as worked`,
+         (select count(*) from fix_outcomes where created_at >= $1 and worked)::int as worked,
+         (select count(*) from alerts where created_at >= $1 and kind = 'production_match' and lesson_id is not null)::int as live`,
       [since],
     )
   ).rows[0];
+  // "Repeat bugs stopped": errors an agent looked up and found a remembered
+  // fix for, plus live errors matched to a fix you already had.
+  s.stopped = s.hits + s.live;
   const alerts = (await openAlerts(tx)).slice(0, 5);
   const newLessons = (
     await tx.query(
@@ -47,8 +51,8 @@ export async function buildDigest(tx: Tx, now = new Date(), opts: { unsubscribeU
   const tools = await checkRates(tx, now);
 
   const subject =
-    s.hits > 0
-      ? `DejaFixed: memory answered ${s.hits} error${s.hits === 1 ? '' : 's'} this week`
+    s.stopped > 0
+      ? `DejaFixed: ${s.stopped} repeat bug${s.stopped === 1 ? '' : 's'} stopped this week`
       : alerts.length
         ? `DejaFixed: ${alerts.length} thing${alerts.length === 1 ? '' : 's'} to look at this week`
         : 'DejaFixed: your week in memory';
@@ -62,7 +66,7 @@ export async function buildDigest(tx: Tx, now = new Date(), opts: { unsubscribeU
 <tr><td style="padding:24px 24px 8px"><div style="font:700 20px 'Space Grotesk',Arial,sans-serif">DejaFixed</div>
 <div style="font-size:15px;color:#475569;margin-top:4px">Your week in memory</div></td></tr>
 <tr><td style="padding:8px 24px"><table role="presentation" width="100%" cellspacing="6"><tr>
-${statBox(s.hits, 'errors answered from memory')}${statBox(s.checks, 'memory checks')}${statBox(s.saved, 'new lessons')}${statBox(s.worked, 'fixes that held')}
+${statBox(s.stopped, 'repeat bugs stopped')}${statBox(s.checks, 'memory checks')}${statBox(s.saved, 'new lessons')}${statBox(s.worked, 'fixes that held')}
 </tr></table></td></tr>
 ${
   alerts.length
@@ -103,7 +107,7 @@ ${
   const text = [
     'DejaFixed: your week in memory',
     '',
-    `Errors answered from memory: ${s.hits}`,
+    `Repeat bugs stopped: ${s.stopped} (${s.hits} answered from memory, ${s.live} live errors matched to a known fix)`,
     `Memory checks: ${s.checks}`,
     `New lessons: ${s.saved}`,
     `Fixes that held: ${s.worked}`,
