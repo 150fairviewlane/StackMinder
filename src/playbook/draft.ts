@@ -8,6 +8,7 @@
 // small-model call on a summary capped at about 12 KB. Without a key the
 // rule-based reading below does the whole job.
 
+import { redact } from '../security/redact.js';
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
@@ -307,7 +308,7 @@ export function createAiDrafter(opts: { apiKey: string; model?: string; client?:
         max_tokens: 3000,
         output_config: { effort: 'low', format: zodOutputFormat(AiDraft) },
         system: SYSTEM,
-        messages: [{ role: 'user', content: parts.join('\n\n').slice(0, 12_000) }],
+        messages: [{ role: 'user', content: redact(parts.join('\n\n')).slice(0, 12_000) }],
       });
       if (response.stop_reason === 'refusal' || !response.parsed_output) return base;
       const ai = response.parsed_output.rules

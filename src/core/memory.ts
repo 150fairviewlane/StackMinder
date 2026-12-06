@@ -7,6 +7,7 @@ import { config } from '../config.js';
 import { embedQuery, semanticEnabled, toVectorLiteral } from '../search/semantic.js';
 import { effectivePlan, limitsFor, PlanLimitError } from '../plans.js';
 import { errorTitle, normalizeError } from './normalize.js';
+import { redact } from '../security/redact.js';
 
 export type Moment = 'task_start' | 'before_build' | 'error' | 'after_fix' | 'other';
 
@@ -175,7 +176,15 @@ export interface SaveLessonResult {
  * identical error, the two are merged (times_seen goes up, the newer fix is
  * kept) instead of filling memory with duplicates.
  */
-export async function saveLesson(tx: Tx, userId: string, input: SaveLessonInput): Promise<SaveLessonResult> {
+export async function saveLesson(tx: Tx, userId: string, raw: SaveLessonInput): Promise<SaveLessonResult> {
+  // Secrets and personal details never reach the database (see security/redact.ts).
+  const input: SaveLessonInput = {
+    ...raw,
+    title: raw.title != null ? redact(raw.title) : raw.title,
+    problem: raw.problem != null ? redact(raw.problem) : raw.problem,
+    errorMessage: raw.errorMessage != null ? redact(raw.errorMessage) : raw.errorMessage,
+    fix: redact(raw.fix),
+  };
   const signature = normalizeError(input.errorMessage);
   const title = (input.title?.trim() || (input.errorMessage ? errorTitle(input.errorMessage) : '') || input.fix.slice(0, 80)).slice(0, 300);
   const tags = (input.tags ?? []).map((t) => t.toLowerCase().trim()).filter(Boolean).slice(0, 12);
@@ -300,6 +309,7 @@ export async function updateLesson(
   patch: Partial<Pick<Lesson, 'title' | 'problem' | 'fix' | 'tags' | 'status'>> & { project_id?: string | null },
 ): Promise<Lesson | null> {
   const allowed = ['title', 'problem', 'fix', 'tags', 'status', 'project_id'] as const;
+  for (const k of ['title', 'problem', 'fix'] as const) if (typeof patch[k] === 'string') patch = { ...patch, [k]: redact(patch[k]) };
   const sets: string[] = [];
   const params: unknown[] = [id];
   for (const k of allowed) {
@@ -414,6 +424,7 @@ export async function saveRule(
     starterId?: string | null;
   },
 ): Promise<Rule & { created: boolean }> {
+  input = { ...input, rule: redact(input.rule), reason: input.reason != null ? redact(input.reason) : input.reason };
   const existing = await tx.query(
     `select ${RULE_COLUMNS} from rules
       where lower(rule) = lower($1) and project_id is not distinct from $2 limit 1`,
@@ -457,8 +468,8 @@ export async function updateRule(
     params.push(v);
     sets.push(`${col} = $${params.length}`);
   };
-  if (patch.rule !== undefined) add('rule', patch.rule.trim().slice(0, 1000));
-  if (patch.reason !== undefined) add('reason', patch.reason);
+  if (patch.rule !== undefined) add('rule', redact(patch.rule).trim().slice(0, 1000));
+  if (patch.reason !== undefined) add('reason', patch.reason != null ? redact(patch.reason) : null);
   if (patch.category !== undefined) add('category', patch.category);
   if (patch.projectId !== undefined) add('project_id', patch.projectId);
   if (patch.status !== undefined) add('status', patch.status);
@@ -555,7 +566,7 @@ export async function markFixOutcome(
   if (!lesson) return null;
   await tx.query(
     `insert into fix_outcomes (user_id, lesson_id, project_id, worked, notes, tool) values ($1, $2, $3, $4, $5, $6)`,
-    [userId, input.lessonId, input.projectId ?? lesson.project_id, input.worked, input.notes ?? null, input.tool ?? null],
+    [userId, input.lessonId, input.projectId ?? lesson.project_id, input.worked, input.notes ? redact(input.notes) : null, input.tool ?? null],
   );
   return getLesson(tx, input.lessonId);
 }
@@ -568,7 +579,7 @@ export async function logCheck(
   await tx.query(
     `insert into check_events (user_id, project_id, tool, mcp_tool, moment, query, result_count)
      values ($1, $2, $3, $4, $5, $6, $7)`,
-    [userId, e.projectId ?? null, e.tool, e.mcpTool, e.moment, e.query?.slice(0, 500) ?? null, e.resultCount ?? 0],
+    [userId, e.projectId ?? null, e.tool, e.mcpTool, e.moment, e.query ? redact(e.query).slice(0, 500) : null, e.resultCount ?? 0],
   );
 }
 

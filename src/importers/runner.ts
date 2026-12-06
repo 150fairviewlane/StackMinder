@@ -7,6 +7,7 @@ import { defaultExtractor, type Extractor } from '../extraction/extract.js';
 import { PlanLimitError } from '../plans.js';
 import type { RawItem, RawKind } from './types.js';
 import { scheduleEmbedding } from '../search/semantic.js';
+import { redact } from '../security/redact.js';
 
 export type ImportSource = 'github' | 'lovable' | 'sentry';
 
@@ -48,7 +49,14 @@ export async function runImport(opts: {
   );
 
   try {
-    const items = await opts.fetchItems();
+    // Clean secrets out of raw history before it goes anywhere (AI model included).
+    const items = (await opts.fetchItems()).map((i) => ({
+      ...i,
+      title: redact(i.title),
+      body: redact(i.body),
+      diff: i.diff ? redact(i.diff) : i.diff,
+      errorText: i.errorText ? redact(i.errorText) : i.errorText,
+    }));
 
     // Skip items imported before, so the AI is never paid twice for the same thing.
     const refs = items.map((i) => i.ref);
