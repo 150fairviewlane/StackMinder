@@ -264,7 +264,11 @@ export function buildMcpServer(ctx: McpUserContext): McpServer {
               .map((h, i) => formatLesson(h, i))
               .join('\n\n')}`,
           );
-          parts.push('Tell the user in one line that DejaFixed remembered this (for example "DejaFixed: this happened before in <project>, applying the fix that worked").');
+          parts.push(
+            (await mem.isStrongMatch(tx, hits[0].id, error_message))
+              ? 'Tell the user in one line that DejaFixed remembered this (for example "DejaFixed: this happened before in <project>, applying the fix that worked").'
+              : 'These may only be related. Check the best one really fits before applying it.',
+          );
         } else {
           parts.push('No match in the user\'s own memory.');
         }

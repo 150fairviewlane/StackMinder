@@ -8,7 +8,7 @@
 
 import { config } from '../config.js';
 import { withUser, type Db } from '../db.js';
-import { findSimilar, type Project } from '../core/memory.js';
+import { findSimilar, isStrongMatch, type Project } from '../core/memory.js';
 import { runImport, type ImportResult } from './runner.js';
 import type { RawItem } from './types.js';
 
@@ -119,13 +119,13 @@ export async function runSentryImport(opts: {
         for (const issue of issues) {
           const text = issueErrorText(issue);
           const [best] = await findSimilar(tx, `${text}\n${issue.title}`, { projectId: project.id, limit: 1, semantic: false });
-          if (best && (best.score ?? 0) >= LINK_SCORE && best.fix && best.source !== 'sentry') {
+          if (best && (best.score ?? 0) >= LINK_SCORE && best.fix && best.source !== 'sentry' && (await isStrongMatch(tx, best.id, text))) {
             linked.push({ issue: issue.title, lessonId: best.id, lessonTitle: best.title });
             await tx.query(`update lessons set last_seen_at = now(), times_seen = times_seen + 1 where id = $1`, [best.id]);
             const events = Number(issue.count ?? 0);
             await tx.query(
               `insert into alerts (user_id, project_id, kind, title, body, lesson_id, dedupe_key)
-               values ($1, $2, 'recurring_error', $3, $4, $5, $6)
+               values ($1, $2, 'production_match', $3, $4, $5, $6)
                on conflict (user_id, dedupe_key) do nothing`,
               [
                 userId,

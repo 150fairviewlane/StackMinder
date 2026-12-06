@@ -712,6 +712,10 @@ alter table public.integration_secrets add constraint integration_secrets_provid
   check (provider in ('github', 'lovable', 'sentry', 'supabase', 'vercel', 'stripe'));
 
 -- Keys issued through one-tap sign-in expire and are refreshed by the tool.
+alter table public.alerts drop constraint if exists alerts_kind_check;
+alter table public.alerts add constraint alerts_kind_check
+  check (kind in ('production_match', 'recurring_error', 'sibling_fix', 'outdated_note', 'failing_fix', 'low_check_rate'));
+
 alter table public.api_keys add column if not exists expires_at timestamptz;
 alter table public.api_keys add column if not exists oauth_client_id text;  -- set for keys issued through one-tap sign-in
 

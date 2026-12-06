@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { config } from '../config.js';
 import type { Db } from '../db.js';
 
-export type Provider = 'github' | 'lovable' | 'sentry';
+export type Provider = 'github' | 'lovable' | 'sentry' | 'supabase' | 'vercel' | 'stripe';
 
 function key(): Buffer {
   const secret = config.encryptionKey;

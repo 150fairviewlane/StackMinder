@@ -25,6 +25,9 @@ import { adoptLibraryFix, searchLibrary } from '../library/library.js';
 import { approve, AuthorizePageError, checkAuthorizeRequest, type MetadataFetcher } from '../auth/oauth.js';
 import { pickParams } from '../auth/oauthRoutes.js';
 import { deleteAccount } from '../account/deleteAccount.js';
+import { inboundDomain, inboxAddress, newInboxToken } from '../importers/inbox.js';
+import { runProductionImport, type ProductionSource } from '../importers/production.js';
+import { productionFetcher } from '../importers/sources.js';
 import { parseRepo } from '../integrations/github.js';
 import { connectedProviders, deleteSecret, getSecret, saveSecret, type Provider } from '../integrations/secrets.js';
 import { effectivePlan, hasFeature, limitsFor, PlanLimitError } from '../plans.js';
@@ -34,6 +37,18 @@ import { buildContextPack, packLessons } from '../packs/contextPack.js';
 import { openLessonsPullRequest, renderManagedBlock, TARGET_FILES } from '../packs/pushMode.js';
 import { withService } from '../db.js';
 import { FIX_LADDER, STANDARD_INSTRUCTION, STRONG_INSTRUCTION, toolSetups } from '../setup/instructions.js';
+
+const PROVIDERS = ['github', 'lovable', 'sentry', 'supabase', 'vercel', 'stripe'] as const;
+
+/** Quick sanity checks so a wrong token is caught when pasted, not at the first import. */
+function checkToken(provider: Provider, t: string): string | null {
+  if (provider === 'stripe') {
+    if (/^(pk|whsec)_/.test(t)) return 'That is not a secret API key. Create a restricted key (rk_...) with read access to Events and Webhook endpoints.';
+    if (!/^(rk|sk)_(test|live)_/.test(t)) return 'Stripe keys start with rk_ (restricted, recommended) or sk_.';
+  }
+  if (provider === 'supabase' && /^eyJ/.test(t)) return 'That is a project API key. Create a personal access token (starts with sbp_) under Account > Access Tokens.';
+  return null;
+}
 
 export interface ApiDeps {
   db: Db;
@@ -151,12 +166,13 @@ export function apiRouter(deps: ApiDeps): Router {
   r.get('/projects', asUser(db, async (_req, _res, tx) => {
     const rows = (
       await tx.query(`select p.id, p.name, p.description, p.github_repo, p.lovable_project_id, p.sentry_org, p.sentry_project, p.created_at,
+                             p.supabase_project_ref, p.vercel_project, p.vercel_team, p.stripe_watch, p.actions_watch, p.inbox_token,
                              p.team_id, t.name as team_name, p.user_id = auth.uid() as is_owner, p.auto_sync, p.auto_push_file, p.last_auto_sync_at,
                              (select count(*) from lessons l where l.project_id = p.id and l.status <> 'archived')::int as lesson_count
                         from projects p left join teams t on t.id = p.team_id
                        where not p.archived order by p.created_at`)
     ).rows;
-    return { projects: rows };
+    return { projects: rows.map((p) => ({ ...p, inbox_address: p.inbox_token ? inboxAddress(p.inbox_token) : null })), inbox_enabled: Boolean(inboundDomain()) };
   }));
 
   r.post('/projects', asUser(db, async (req, _res, tx, userId) => {
@@ -176,6 +192,11 @@ export function apiRouter(deps: ApiDeps): Router {
         lovable_project_id: z.string().max(200).nullable().optional(),
         sentry_org: z.string().max(200).nullable().optional(),
         sentry_project: z.string().max(200).nullable().optional(),
+        supabase_project_ref: z.string().trim().regex(/^[a-z0-9]{10,40}$/, 'Supabase project ref: the letters after /project/ in your Supabase dashboard address').nullable().optional(),
+        vercel_project: z.string().trim().max(200).nullable().optional(),
+        vercel_team: z.string().trim().max(200).nullable().optional(),
+        stripe_watch: z.boolean().optional(),
+        actions_watch: z.boolean().optional(),
         archived: z.boolean().optional(),
         team_id: uuid.nullable().optional(),
         auto_sync: z.boolean().optional(),
@@ -498,8 +519,10 @@ export function apiRouter(deps: ApiDeps): Router {
 
   r.put('/integrations/:provider', async (req, res, next) => {
     try {
-      const provider = z.enum(['github', 'lovable', 'sentry']).parse(req.params.provider) as Provider;
+      const provider = z.enum(PROVIDERS).parse(req.params.provider) as Provider;
       const b = z.object({ token: z.string().trim().min(8).max(500) }).parse(req.body);
+      const problem = checkToken(provider, b.token);
+      if (problem) throw new HttpError(400, problem);
       await saveSecret(db, req.user!.id, provider, b.token);
       res.json({ ok: true });
     } catch (err) {
@@ -509,7 +532,7 @@ export function apiRouter(deps: ApiDeps): Router {
 
   r.delete('/integrations/:provider', async (req, res, next) => {
     try {
-      const provider = z.enum(['github', 'lovable', 'sentry']).parse(req.params.provider) as Provider;
+      const provider = z.enum(PROVIDERS).parse(req.params.provider) as Provider;
       await deleteSecret(db, req.user!.id, provider);
       res.json({ ok: true });
     } catch (err) {
@@ -747,6 +770,40 @@ export function apiRouter(deps: ApiDeps): Router {
       next(err);
     }
   });
+
+  // --- Live error sources (Supabase, Vercel, Stripe, GitHub Actions) --------
+  r.post('/projects/:id/import/:source', async (req, res, next) => {
+    if (!['supabase', 'vercel', 'stripe', 'github_actions'].includes(String(req.params.source))) return next();
+    try {
+      const userId = req.user!.id;
+      const source = req.params.source as Exclude<ProductionSource, 'email'>;
+      const project = await withUser(db, userId, (tx) => mem.findProject(tx, uuid.parse(req.params.id)));
+      if (!project) throw new HttpError(404, 'Project not found.');
+      const fetchErrors = await productionFetcher(db, userId, project, source, deps.fetchImpl);
+      if (typeof fetchErrors === 'string') throw new HttpError(400, fetchErrors);
+      const run = runProductionImport({ db, userId, project, source, fetchErrors });
+      run.catch((err) => console.warn(`[import] ${source} import failed:`, err.message));
+      if (req.query.wait === '1') res.json(await run);
+      else res.status(202).json({ started: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // The project's alert inbox address (created on first use).
+  r.post('/projects/:id/inbox', asUser(db, async (req, _res, tx) => {
+    if (!inboundDomain()) throw new HttpError(503, 'The alert inbox is not switched on yet (INBOUND_EMAIL_DOMAIN is not set).');
+    const id = uuid.parse(req.params.id);
+    const rotate = req.query.rotate === '1';
+    const cur = (await tx.query(`select inbox_token from projects where id = $1`, [id])).rows[0];
+    if (!cur) throw new HttpError(404, 'Project not found.');
+    let token = cur.inbox_token as string | null;
+    if (!token || rotate) {
+      token = newInboxToken();
+      await tx.query(`update projects set inbox_token = $2 where id = $1`, [id, token]);
+    }
+    return { address: inboxAddress(token) };
+  }));
 
   // --- Billing -------------------------------------------------------------
   const stripe = () => (deps.stripe !== undefined ? deps.stripe : stripeClient());

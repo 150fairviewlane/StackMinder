@@ -9,7 +9,7 @@ import type { RawItem, RawKind } from './types.js';
 import { scheduleEmbedding } from '../search/semantic.js';
 import { redact } from '../security/redact.js';
 
-export type ImportSource = 'github' | 'lovable' | 'sentry';
+export type ImportSource = 'github' | 'lovable' | 'sentry' | 'supabase' | 'vercel' | 'stripe' | 'github_actions' | 'email';
 
 const LESSON_SOURCE: Record<RawKind, string> = {
   commit: 'github',
@@ -18,6 +18,7 @@ const LESSON_SOURCE: Record<RawKind, string> = {
   lovable_message: 'lovable',
   lovable_edit: 'lovable',
   sentry_issue: 'sentry',
+  production_error: 'email', // overridden by RawItem.lessonSource
 };
 
 export interface ImportResult {
@@ -71,6 +72,7 @@ export async function runImport(opts: {
     });
     const fresh = items.filter((i) => !known.has(i.ref));
     const kindByRef = new Map(fresh.map((i) => [i.ref, i.kind]));
+    const sourceByRef = new Map(fresh.map((i) => [i.ref, i.lessonSource ?? LESSON_SOURCE[i.kind]]));
 
     const extracted = fresh.length ? await (opts.extractor ?? defaultExtractor())(fresh) : [];
 
@@ -79,7 +81,8 @@ export async function runImport(opts: {
     let stoppedByLimit: string | undefined;
     await withUser(db, userId, async (tx) => {
       for (const l of extracted) {
-        const kind = kindByRef.get(l.ref.replace(/~\d+$/, '')) ?? 'commit';
+        const baseRef = l.ref.replace(/~\d+$/, '');
+        const kind = kindByRef.get(baseRef) ?? 'commit';
         try {
           const res = await saveLesson(tx, userId, {
             projectId,
@@ -89,7 +92,7 @@ export async function runImport(opts: {
             fix: l.fix,
             tags: l.tags,
             tool: l.tool,
-            source: LESSON_SOURCE[kind],
+            source: sourceByRef.get(baseRef) ?? LESSON_SOURCE[kind],
             sourceRef: l.ref,
             occurredAt: l.occurredAt,
             extractedBy: l.extractedBy,

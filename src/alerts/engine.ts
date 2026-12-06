@@ -7,7 +7,7 @@ import type { Tx } from '../db.js';
 import { checkRates } from '../core/checkRate.js';
 
 export interface NewAlert {
-  kind: 'recurring_error' | 'sibling_fix' | 'outdated_note' | 'failing_fix' | 'low_check_rate';
+  kind: 'production_match' | 'recurring_error' | 'sibling_fix' | 'outdated_note' | 'failing_fix' | 'low_check_rate';
   title: string;
   body: string;
   projectId?: string | null;
@@ -180,6 +180,7 @@ export async function refreshAlerts(tx: Tx, userId: string, now = new Date()): P
 }
 
 export const ALERT_PRIORITY: Record<NewAlert['kind'], number> = {
+  production_match: -1,
   failing_fix: 0,
   recurring_error: 1,
   sibling_fix: 2,

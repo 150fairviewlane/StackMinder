@@ -19,6 +19,12 @@ export interface Project {
   lovable_project_id: string | null;
   sentry_org: string | null;
   sentry_project: string | null;
+  supabase_project_ref?: string | null;
+  vercel_project?: string | null;
+  vercel_team?: string | null;
+  stripe_watch?: boolean;
+  actions_watch?: boolean;
+  inbox_token?: string | null;
   created_at: string;
   /** Set when the project is shared with a team. */
   team_id?: string | null;
@@ -95,7 +101,7 @@ async function userPlan(tx: Tx, userId: string): Promise<string> {
 
 export async function listProjects(tx: Tx): Promise<Project[]> {
   const r = await tx.query(
-    `select p.id, p.name, p.description, p.github_repo, p.lovable_project_id, p.sentry_org, p.sentry_project, p.created_at,
+    `select p.id, p.name, p.description, p.github_repo, p.lovable_project_id, p.sentry_org, p.sentry_project, p.supabase_project_ref, p.vercel_project, p.vercel_team, p.stripe_watch, p.actions_watch, p.inbox_token, p.created_at,
             p.team_id, t.name as team_name, p.user_id = auth.uid() as is_owner, p.auto_sync, p.auto_push_file, p.last_auto_sync_at
        from projects p left join teams t on t.id = p.team_id
       where not p.archived order by p.created_at`,
@@ -109,7 +115,7 @@ export async function findProject(tx: Tx, ref: string | null | undefined): Promi
   const trimmed = ref.trim();
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(trimmed);
   const r = await tx.query(
-    `select p.id, p.name, p.description, p.github_repo, p.lovable_project_id, p.sentry_org, p.sentry_project, p.created_at,
+    `select p.id, p.name, p.description, p.github_repo, p.lovable_project_id, p.sentry_org, p.sentry_project, p.supabase_project_ref, p.vercel_project, p.vercel_team, p.stripe_watch, p.actions_watch, p.inbox_token, p.created_at,
             p.team_id, t.name as team_name, p.user_id = auth.uid() as is_owner, p.auto_sync, p.auto_push_file, p.last_auto_sync_at
        from projects p left join teams t on t.id = p.team_id
       where ${isUuid ? 'p.id = $1::uuid' : 'lower(p.name) = lower($1)'}
@@ -354,6 +360,28 @@ export async function findSimilar(
     [toVectorLiteral(v), opts.projectId ?? null, limit, config.semanticMinSimilarity],
   );
   return fuseResults(text, s.rows as (Lesson & { similarity: number })[], limit);
+}
+
+/**
+ * Is a lesson really about this error? Search ranking is generous (any shared
+ * word counts), which is right for an agent looking things up but too loose
+ * for telling someone "you fixed this before". Requires the same error shape
+ * (trigram similarity of the normalized text) or most of the error's
+ * meaningful words. Same rule as the library search.
+ */
+export async function isStrongMatch(tx: Tx, lessonId: string, errorText: string): Promise<boolean> {
+  const r = await tx.query(
+    `with q as (select array(select unnest(tsvector_to_array(to_tsvector('english', left($2, 300)))) limit 16) as lex, $3::text as sig)
+     select case when l.error_signature <> '' and q.sig <> '' then extensions.similarity(l.error_signature, q.sig) else 0 end as sim,
+            (select count(*) from unnest(q.lex) w where l.search @@ quote_literal(w)::tsquery)::int as hits,
+            greatest(cardinality(q.lex), 1) as total
+       from lessons l, q where l.id = $1`,
+    [lessonId, errorText, normalizeError(errorText)],
+  );
+  const m = r.rows[0];
+  if (!m) return false;
+  const cov = m.hits / m.total;
+  return m.sim >= 0.45 || (m.hits >= 3 && cov >= 0.6) || (m.sim >= 0.3 && cov >= 0.5);
 }
 
 /**

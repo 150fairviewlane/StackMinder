@@ -9,7 +9,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
 import { config } from '../config.js';
-import type { RawItem } from '../importers/types.js';
+import { isErrorKind, type RawItem } from '../importers/types.js';
 
 export interface ExtractedLesson {
   ref: string;
@@ -133,7 +133,7 @@ export function extractWithRules(items: RawItem[]): ExtractedLesson[] {
       continue;
     }
 
-    if (item.kind === 'sentry_issue') {
+    if (isErrorKind(item.kind)) {
       out.push({
         ...base,
         ref: item.ref,
@@ -266,7 +266,7 @@ export function createAiExtractor(opts: { apiKey: string; model?: string; client
         for (const l of response.parsed_output.lessons) {
           const src = byRef.get(l.ref);
           if (!src || !l.is_lesson) continue;
-          if (!l.fix.trim() && src.kind !== 'sentry_issue') continue;
+          if (!l.fix.trim() && !isErrorKind(src.kind)) continue;
           out.push({
             ref: src.ref,
             title: l.title.slice(0, 300),
@@ -277,7 +277,7 @@ export function createAiExtractor(opts: { apiKey: string; model?: string; client
             occurredAt: src.occurredAt,
             tool: src.tool,
             extractedBy: 'ai',
-            kindIsError: src.kind === 'sentry_issue',
+            kindIsError: isErrorKind(src.kind),
           });
         }
       } catch (err) {

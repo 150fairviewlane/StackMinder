@@ -16,7 +16,9 @@ import { LIMITS, RateLimiter, limitBy } from './security/rateLimit.js';
 import { securityHeaders } from './security/headers.js';
 import { demoGuard } from './api/demoGuard.js';
 import { mountUnsubscribe } from './alerts/unsubscribe.js';
+import crypto from 'node:crypto';
 import { mountOAuth } from './auth/oauthRoutes.js';
+import { handleInboundEmail, parseInbound, verifySvix } from './importers/inbox.js';
 import type { MetadataFetcher } from './auth/oauth.js';
 
 export interface AppDeps {
@@ -89,6 +91,40 @@ export function createApp(deps: AppDeps): Express {
     } catch (err) {
       console.error('[stripe] webhook failed', err);
       res.status(500).json({ error: 'Webhook handling failed' });
+    }
+  });
+
+  // Alert inbox: failure emails forwarded to a project's address arrive here
+  // from the inbound email provider. The secret in the path proves it is
+  // the provider; Resend's Svix signature is checked too when configured.
+  app.post('/webhooks/inbound-email/:secret', limitBy(limiter, 'webhook-ip', { max: 300 }, ip), express.raw({ type: '*/*', limit: '2mb' }), async (req, res) => {
+    const expected = process.env.INBOUND_WEBHOOK_SECRET?.trim();
+    const given = String(req.params.secret ?? '');
+    if (!expected || given.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(given), Buffer.from(expected))) {
+      res.status(404).end();
+      return;
+    }
+    const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
+    const signing = process.env.RESEND_INBOUND_SIGNING_SECRET?.trim();
+    if (signing && !verifySvix(signing, req.headers, raw)) {
+      res.status(401).json({ error: 'Bad signature' });
+      return;
+    }
+    try {
+      let body: unknown;
+      try {
+        body = JSON.parse(raw);
+      } catch {
+        body = Object.fromEntries(new URLSearchParams(raw));
+      }
+      const email = await parseInbound(body, { fetchImpl: deps.fetchImpl });
+      if (!email) return void res.status(200).json({ accepted: false, reason: 'unrecognized payload' });
+      const out = await handleInboundEmail(deps.db, email);
+      // Always 200 for unknown addresses, so the provider does not retry forever.
+      res.status(200).json({ accepted: out.accepted, linked: out.result?.linked.length ?? 0, library: out.result?.library.length ?? 0, saved: out.result?.lessonsCreated ?? 0 });
+    } catch (err) {
+      console.error('[inbox] failed', err);
+      res.status(500).json({ error: 'Could not process the email' });
     }
   });
 

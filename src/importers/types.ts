@@ -8,7 +8,8 @@ export type RawKind =
   | 'agent_memory'      // a Replit .agents/memory lesson file
   | 'lovable_message'   // a Lovable chat exchange
   | 'lovable_edit'      // a Lovable edit
-  | 'sentry_issue';     // a production error from Sentry
+  | 'sentry_issue'      // a production error from Sentry
+  | 'production_error'; // an error from another live service (Supabase, Vercel, Stripe, CI, alert email)
 
 export interface RawItem {
   kind: RawKind;
@@ -22,4 +23,9 @@ export interface RawItem {
   occurredAt: string;
   tool?: string;
   url?: string;
+  /** Lesson source for production errors ('supabase', 'vercel', 'stripe', 'github_actions', 'email'). */
+  lessonSource?: string;
 }
+
+/** Errors only (no fix yet): saved as open problems until a fix arrives. */
+export const isErrorKind = (k: RawKind) => k === 'sentry_issue' || k === 'production_error';

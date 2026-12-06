@@ -17,6 +17,8 @@ import { runImport } from '../importers/runner.js';
 import { fetchGithubHistory } from '../importers/github.js';
 import { fetchLovableHistory } from '../importers/lovable.js';
 import { runSentryImport } from '../importers/sentry.js';
+import { runProductionImport, SOURCE_LABEL } from '../importers/production.js';
+import { configuredSources, productionFetcher } from '../importers/sources.js';
 import { packLessons } from '../packs/contextPack.js';
 import { openLessonsPullRequest, renderManagedBlock, type TargetFile } from '../packs/pushMode.js';
 
@@ -50,6 +52,8 @@ export interface SyncResult {
   github?: number;
   sentry?: number;
   lovable?: number;
+  /** New open problems per live-error source (Supabase, Vercel, Stripe, GitHub Actions). */
+  live?: Record<string, number>;
   errors: string[];
 }
 
@@ -96,6 +100,18 @@ export async function syncProject(db: Db, userId: string, project: Project, deps
       out.lovable = r.lessonsCreated;
     } catch (err) {
       out.errors.push(`Lovable: ${(err as Error).message}`);
+    }
+  }
+  // Live errors: matched to known fixes overnight, so the morning digest and
+  // dashboard say "this production error is one you already fixed".
+  for (const source of configuredSources(project)) {
+    try {
+      const fetchErrors = await productionFetcher(db, userId, project, source, deps.fetchImpl);
+      if (typeof fetchErrors === 'string') continue; // not connected
+      const r = await runProductionImport({ db, userId, project, source, fetchErrors });
+      (out.live ??= {})[source] = r.lessonsCreated;
+    } catch (err) {
+      out.errors.push(`${SOURCE_LABEL[source]}: ${(err as Error).message}`);
     }
   }
   return out;
