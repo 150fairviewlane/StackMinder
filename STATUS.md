@@ -2,9 +2,9 @@
 
 **Updated:** December 6, 2026: coding playbook added (see "Run 3" below).
 **Earlier:** December 5, 2026, end of the second overnight run.
-**Result:** Phase 1 is built and hardened, and three Phase 2 features are built (semantic search, team workspaces, Pro autopilot). **120 automated tests** pass against a real Postgres database (with pgvector), and **25 browser checks** pass in headless Chrome at iPad and phone sizes. Nothing has been pushed to GitHub or deployed yet.
+**Result:** Phase 1 is built and hardened, three Phase 2 features are built (semantic search, team workspaces, Pro autopilot), and DejaFixed is now a coding playbook as well as a bug memory. **133 automated tests** pass against a real Postgres database (with pgvector), and **31 browser checks** pass in headless Chrome at iPad and phone sizes. Nothing has been pushed to GitHub or deployed yet.
 
-Where the code is: the attached `dejafixed.zip` (also in the project files folder `dejafixed/`). It includes the full git history (21 commits). Every judgment call is in `DECISIONS.md`.
+Where the code is: the attached `dejafixed.zip` (also in the project files folder `dejafixed/`). It includes the full git history (22 commits). Every judgment call is in `DECISIONS.md`.
 
 ## What's done and how it was tested
 
