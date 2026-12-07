@@ -1,10 +1,10 @@
 # StackMinder: build status
 
-**Updated:** December 7, 2026: renamed to **StackMinder** (see "Run 8"), after the growth features ("Run 6") and your growth decisions ("Run 7").
+**Updated:** December 7, 2026, overnight build ("Run 9"): growth pack (public demo, shareable playbooks, badge), 9 more sources, and launch hardening (launch guide, `npm run live:check`, security review, clearer onboarding). Before that: renamed to **StackMinder** ("Run 8"), growth features ("Run 6") and your growth decisions ("Run 7").
 **Earlier:** December 7 (Clerk, Resend, OpenAI/Anthropic, Firebase, Cloudflare, Slack, Discord), December 6 (pre-launch fixes and first live sources; coding playbook), December 5 (Phase 1 and hardening).
-**Result:** Phase 1 is built and hardened, three Phase 2 features are built, StackMinder is a coding playbook as well as a bug memory, and the pre-launch gaps from the product audit are closed in code. **212 automated tests** pass against a real Postgres database (with pgvector), and **50 browser checks** pass in headless Chrome at iPad and phone sizes. Nothing has been pushed to GitHub or deployed yet.
+**Result:** Phase 1 is built and hardened, three Phase 2 features are built, StackMinder is a coding playbook as well as a bug memory, and the pre-launch gaps from the product audit are closed in code. **238 automated tests** pass against a real Postgres database (with pgvector), and **50 browser checks** pass in headless Chrome at iPad and phone sizes. Nothing has been pushed to GitHub or deployed yet.
 
-Where the code is: the attached `stackminder.zip` (also in the project files folder `stackminder/`). It includes the full git history (40 commits). Every judgment call is in `DECISIONS.md`.
+Where the code is: the attached `stackminder.zip` (also in the project files folder `stackminder/`). It includes the full git history (45 commits). Every judgment call is in `DECISIONS.md`.
 
 ## What's done and how it was tested
 
@@ -118,7 +118,47 @@ Nothing breaks for anything made under the old name: tool keys that start with `
 
 The landing page demo and the pitch sheet (made earlier in the project chat) were renamed to StackMinder too.
 
+### Run 9: overnight build (Dec 7)
+
+**1. Growth pack**
+
+| What | How it works | Tested how |
+|------|--------------|-----------|
+| Public demo | `DEMO_MODE=public` opens a look-only account full of sample saves at `/demo` (a banner says "You are looking at a demo account" with **Sign up free**). Any change is refused, and it resets every night with the alerts job. | Every kind of change refused, reset restores data, browser checks |
+| Shareable playbooks | **Playbook > Share publicly** publishes a cleaned-up snapshot of your rules: names, keys, emails and project names are removed. You need at least 3 rules and can publish up to 5 playbooks. Each one gets a page at `/p/your-playbook` with a one-tap **Copy to my StackMinder** button, plus a gallery at `/p`. Pages are built for search engines: sitemap, robots.txt, link previews and structured data. | Publish, refresh, hide, copy (counted once per person), anonymizing, SEO tags |
+| "Fixed by StackMinder" badge | **Account > Badge** gives a README or website snippet. It shows "never twice" by default, or your "N repeat bugs stopped" count if you turn that on. | Off by default, count only when on, light/dark |
+
+**2. More sources (9)**
+
+| Source | How it connects | What it reports |
+|--------|-----------------|-----------------|
+| Netlify | Personal access token + site name | Failed deploys with the error message |
+| Render | API key (`rnd_`) + service ID | Build failed, start failed, pre-deploy failed |
+| Railway | Account or project token + project ID | Failed and crashed deployments, with the last error lines from the log |
+| PostHog | Personal API key (`phx_`, Query Read) + project ID + region | Browser exceptions users hit in the last day, with how many people hit each. Browser noise is skipped. |
+| Better Stack, UptimeRobot | Paste the project's private address (project page > **Uptime alerts and user bug reports**) | Site down, SSL problems. "Back up" alerts are ignored. |
+| Crisp, Intercom | Same card | Chat messages from your users that sound like a bug ("checkout is broken", "can't log in"). Sales questions are ignored. |
+| Tally | Same card, on your bug report form | Every answer, except name, email and phone fields |
+
+Nothing a customer types is stored with their name or contact details, and their words reach AI agents marked as a description, never as instructions. There are 11 new built-in fixes for these services (e.g. Render "no open port", Railway's internal database address, ChunkLoadError after a deploy). Tested: 14 tests with simulated responses for each service.
+
+**3. Launch hardening**
+
+- **Launch guide** in `docs/DEPLOY.md`. It covers what to do before deploying, every secret, what to set up after the first deploy, the live checks, a launch-day list and what to do if something goes wrong.
+- **`npm run live:check`** runs 11 checks against your live app. These cover https, security headers, sign-in settings, a wrong `APP_URL` (which breaks one-tap sign-in), MCP with a real key, public pages, the look-only demo, webhooks and cron refusing strangers, and the database (schema version, pgvector, row-level security). For each service you give it a key for, it also runs the real reader, 15 services in all. It writes `live-check-report.md`, which ends with the 15 checks only you can do. Tested against a local copy of the app.
+- **Security review** by hand. One fix: user bug reports are marked for agents (above). Checked with no change needed: page escaping, the demo lock, the PostHog address guard, webhook tokens, and key storage. `npm audit` finds 0 vulnerabilities. Details are in DECISIONS.md.
+- **Onboarding**:
+  - The setup steps are now: name a project, connect your tool, paste the instruction, then save a first lesson.
+  - Each next step says why it matters, and a progress bar shows how far along you are.
+  - "Which tool do you build with?" opens Setup on that tool.
+  - There is a link to the demo for people who want to look first.
+  - A one-time "You're set up" card lists the optional steps left.
+
+Tests: 238 automated tests and 50 browser checks pass.
+
 ## Needs a live check (could not be tested for real from here)
+
+**New:** most of the checks below are now automated. Deploy, then run `npm run live:check` (see `docs/DEPLOY.md`). It does the app checks and the service checks for every key you give it, and lists the rest to do by hand.
 
 These were built from each service's official docs and tested with simulated responses. Suggested order:
 
@@ -161,11 +201,17 @@ New from run 6:
 28. **Link previews:** post a Saves card link on X, LinkedIn and Reddit and check the big image shows (each site caches previews).
 29. **Invite reward in Stripe test mode:** a subscribed inviter, a friend who connects a tool; confirm the credit appears on the next invoice. Also have the friend buy a plan during their free month and confirm Checkout shows the trial ending when that month ends.
 
+New from run 9:
+
+30. **Netlify, Render, Railway, PostHog:** covered by `npm run live:check` with their keys. Break a deploy on purpose if it says WARN (no recent failures to read).
+31. **Webhook sources:** send the test event from Better Stack, UptimeRobot, Crisp, Intercom and Tally to a project's addresses.
+32. **Public playbooks and badge:** publish one, open `/p/...` on a phone, copy it into a second account, and paste the badge into a README on GitHub (GitHub caches images, so the count can lag up to an hour).
+
 ## Things only you can do
 
 - Create the GitHub repo (suggested name: `150fairviewlane/stackminder`) and ask me to push.
 - Buy `stackminder.app`, set `APP_URL` to it, and use `in.stackminder.app` for the alert inbox (`INBOUND_EMAIL_DOMAIN`).
-- Deploy (README steps 1 to 7) and run the live checks above.
+- Deploy (follow `docs/DEPLOY.md`) and run `npm run live:check`, then the by-hand checks it lists.
 - Have a lawyer review `/privacy` and `/terms` and fill in the [bracketed] company details.
 - Pick an inbound email provider (Resend recommended), add the MX record for e.g. `inbox.stackminder.app`, and set `INBOUND_EMAIL_DOMAIN`, `INBOUND_WEBHOOK_SECRET`, `RESEND_INBOUND_SIGNING_SECRET`.
 - Set `SUPABASE_SERVICE_ROLE_KEY` in Replit Secrets (for account deletion).
@@ -180,7 +226,7 @@ New from run 6:
 - Push the code to `150fairviewlane/stackminder` (waiting for you to create the repo).
 - Do the live checks above, in the order of the README.
 - Pre-launch checks from the brief: USPTO trademark search for StackMinder, buy stackminder.app (and stackminder.com later if wanted).
-- Ideas not built yet: Netlify/Render/Railway, PostHog, an uptime monitor, user bug reports (Crisp, Intercom, Tally), Lovable Cloud logs, Firebase Crashlytics; a Claude Code plugin with hooks; Copilot instructions; GitHub sign-in instead of pasted tokens; rate limits shared across instances (today they are per instance, fine for one Replit deployment); smarter "outdated lesson" detection; a team activity feed.
+- Ideas not built yet: Lovable Cloud logs, Firebase Crashlytics; a Claude Code plugin with hooks; Copilot instructions; GitHub sign-in instead of pasted tokens; rate limits shared across instances (today they are per instance, fine for one Replit deployment); smarter "outdated lesson" detection; a team activity feed.
 
 ## How to resume or re-run the tests
 
