@@ -304,7 +304,7 @@ async function renderHome() {
         ? h('div.grid', projects.map((p) => h('a.card', { href: `#/project/${p.id}`, style: 'text-decoration:none;color:inherit' },
             h('h3', p.name), p.description ? h('p.small.muted', p.description) : null,
             h('p.small', `${p.lesson_count} lesson${p.lesson_count === 1 ? '' : 's'}`),
-            h('div.tags', p.team_name ? h('span.pill', `Team: ${p.team_name}`) : null, p.github_repo ? h('span.pill.gray', 'GitHub') : null, p.lovable_project_id ? h('span.pill.gray', 'Lovable') : null, p.sentry_project ? h('span.pill.gray', 'Sentry') : null, p.supabase_project_ref ? h('span.pill.gray', 'Supabase') : null, p.vercel_project ? h('span.pill.gray', 'Vercel') : null, p.stripe_watch ? h('span.pill.gray', 'Stripe') : null, p.watch_settings?.clerk ? h('span.pill.gray', 'Clerk') : null, p.watch_settings?.resend ? h('span.pill.gray', 'Resend') : null, p.watch_settings?.ai_models ? h('span.pill.gray', 'AI models') : null, p.watch_settings?.firebase_project ? h('span.pill.gray', 'Firebase') : null, (p.watch_settings?.cloudflare_zone || p.watch_settings?.cloudflare_account) ? h('span.pill.gray', 'Cloudflare') : null, p.inbox_address ? h('span.pill.gray', 'Inbox') : null))))
+            h('div.tags', p.team_name ? h('span.pill', `Team: ${p.team_name}`) : null, p.github_repo ? h('span.pill.gray', 'GitHub') : null, p.lovable_project_id ? h('span.pill.gray', 'Lovable') : null, p.sentry_project ? h('span.pill.gray', 'Sentry') : null, p.supabase_project_ref ? h('span.pill.gray', 'Supabase') : null, p.vercel_project ? h('span.pill.gray', 'Vercel') : null, p.stripe_watch ? h('span.pill.gray', 'Stripe') : null, p.watch_settings?.clerk ? h('span.pill.gray', 'Clerk') : null, p.watch_settings?.resend ? h('span.pill.gray', 'Resend') : null, p.watch_settings?.ai_models ? h('span.pill.gray', 'AI models') : null, p.watch_settings?.firebase_project ? h('span.pill.gray', 'Firebase') : null, (p.watch_settings?.cloudflare_zone || p.watch_settings?.cloudflare_account) ? h('span.pill.gray', 'Cloudflare') : null, p.watch_settings?.netlify_site ? h('span.pill.gray', 'Netlify') : null, p.watch_settings?.render_service ? h('span.pill.gray', 'Render') : null, p.watch_settings?.railway_project ? h('span.pill.gray', 'Railway') : null, p.watch_settings?.posthog_project ? h('span.pill.gray', 'PostHog') : null, p.inbox_address ? h('span.pill.gray', 'Inbox') : null))))
         : h('div.empty', 'No projects yet. They appear when an AI tool saves its first lesson, or you can add one.')),
     renderCheckRate(tools),
   );
@@ -316,7 +316,7 @@ function renderStats(s) {
   const tile = (n, label, sub) => h('div.card.stat-tile', h('span.stat', String(n)), h('b.small', label), sub ? h('span.tiny.muted', sub) : null);
   return h('section.grid.stats',
     tile(s.repeat_bugs_stopped, 'repeat bugs stopped', s.repeat_bugs_stopped_30 ? `${s.repeat_bugs_stopped_30} in the last 30 days` : 'An agent found a fix you already had, or a live error matched one'),
-    tile(s.live, 'live errors matched to a known fix', 'From Sentry, Supabase, Vercel, Stripe, CI and your alert inbox'),
+    tile(s.live, 'live errors matched to a known fix', 'From your error trackers, hosting, CI, uptime monitors and user reports'),
     tile(s.held, 'remembered fixes that held', 'Agents confirmed a remembered fix worked again'),
     tile(s.rules_followed, 'times your playbook was followed', null));
 }
@@ -591,6 +591,30 @@ async function downloadExport(format) {
   } catch (err) { showError(err); }
 }
 
+const HOOK_HELP = {
+  betterstack: { name: 'Better Stack', steps: 'Better Stack Uptime: Integrations, then Webhook. Paste this address. StackMinder saves each new incident.' },
+  uptimerobot: { name: 'UptimeRobot', steps: 'UptimeRobot: Integrations, then Webhook. Paste this address, choose POST with JSON, and paste the body below. StackMinder saves "down" alerts.' },
+  crisp: { name: 'Crisp', steps: 'Crisp: Settings, then Website settings, then Advanced, then Web hooks. Add this address for "message:send". Only messages that sound like a bug report are kept, without the person\'s name or email.' },
+  intercom: { name: 'Intercom', steps: 'Intercom Developer Hub: your app, then Webhooks. Paste this address and pick conversation.user.created and conversation.user.replied. Only bug reports are kept, without names or emails.' },
+  tally: { name: 'Tally (bug report form)', steps: 'Tally: open your bug report form, then Integrations, then Webhooks. Paste this address. Name, email and phone answers are left out.' },
+};
+
+function hooksCard(p) {
+  const out = h('div.stack');
+  const showUrls = ({ urls, uptimerobot_template: tpl }) => show(out,
+    Object.entries(HOOK_HELP).map(([k, v]) => h('details', h('summary', v.name), h('p.tiny.muted', v.steps), copyBox(null, urls[k], 'Copy address'),
+      k === 'uptimerobot' ? copyBox(null, tpl, 'Copy JSON body') : null)),
+    h('button.btn.small', { onclick: async () => {
+      if (!confirm('Make new addresses? The old ones stop working, so you will need to paste the new ones into each service.')) return;
+      try { showUrls(await api(`/projects/${p.id}/hooks?rotate=1`, { method: 'POST' })); toast('New addresses made'); } catch (err) { showError(err); }
+    } }, 'Make new addresses'));
+  show(out, h('button.btn', { onclick: async () => {
+    try { showUrls(await api(`/projects/${p.id}/hooks`, { method: 'POST' })); } catch (err) { showError(err); }
+  } }, 'Show this project\'s addresses'));
+  return h('div.card.soft', h('h3', 'Uptime alerts and user bug reports'),
+    h('p.small', 'Let Better Stack, UptimeRobot, Crisp, Intercom or a Tally form tell StackMinder when something breaks or a user reports a bug. Each gets its own address; nothing to install.'), out);
+}
+
 function inboxCard(p, enabled) {
   const out = h('div.stack');
   const showAddress = (address) => show(out, copyBox(null, address, 'Copy address'),
@@ -639,7 +663,11 @@ async function renderProject(id) {
           importBtn('resend', 'Resend emails', connected.has('resend') && w.resend, 'Connect Resend and turn on "Watch Resend emails" in Settings'),
           importBtn('ai_models', 'AI models and keys', (connected.has('openai') || connected.has('anthropic') || (connected.has('github') && p.github_repo)) && w.ai_models, 'Connect OpenAI or Anthropic (or GitHub) and turn on "Check AI models and keys" in Settings'),
           importBtn('firebase', 'Firebase logs', connected.has('firebase') && w.firebase_project, 'Connect Firebase and add the Firebase project ID in Settings'),
-          importBtn('cloudflare', 'Cloudflare', connected.has('cloudflare') && (w.cloudflare_account || w.cloudflare_zone), 'Connect Cloudflare and add your account ID or domain in Settings')),
+          importBtn('cloudflare', 'Cloudflare', connected.has('cloudflare') && (w.cloudflare_account || w.cloudflare_zone), 'Connect Cloudflare and add your account ID or domain in Settings'),
+          importBtn('netlify', 'Netlify deploys', connected.has('netlify') && w.netlify_site, 'Connect Netlify and add the site name in Settings'),
+          importBtn('render', 'Render deploys', connected.has('render') && w.render_service, 'Connect Render and add the service ID in Settings'),
+          importBtn('railway', 'Railway deploys', connected.has('railway') && w.railway_project, 'Connect Railway and add the project ID in Settings'),
+          importBtn('posthog', 'PostHog errors', connected.has('posthog') && w.posthog_project, 'Connect PostHog and add the project ID in Settings')),
         runs.filter((r) => r.project_name === p.name).slice(0, 3).map((r) => h('p.tiny.muted', `${r.source}: ${r.status}, ${r.lessons_created} new lesson${r.lessons_created === 1 ? '' : 's'} (${ago(r.started_at)})${r.error ? ' - ' + r.error : ''}`))),
       h('div.card.soft', h('h3', 'Push lessons into the project'), h('p.small', 'Write these lessons into replit.md or AGENTS.md through a GitHub pull request you approve. Agents read those files on every task.'),
         h('div.row',
@@ -648,7 +676,8 @@ async function renderProject(id) {
           h('button.btn', { disabled: !(connected.has('github') && p.github_repo), onclick: () => pushMode(p, 'CLAUDE.md') }, 'CLAUDE.md'),
           h('button.btn', { disabled: !(connected.has('lovable') && p.lovable_project_id), onclick: () => pushLovable(p) }, 'Lovable knowledge'))),
       autopilotCard(p, reload),
-      inboxCard(p, inboxEnabled)),
+      inboxCard(p, inboxEnabled),
+      hooksCard(p)),
     h('section.stack', h('div.spread', h('h2', 'Playbook'), h('a.btn.small', { href: '#/playbook' }, 'Edit playbook')),
       rules.length ? h('ul', { style: 'margin:0;padding-left:20px' }, rules.map((r) => h('li', r.rule, r.project_id ? '' : ' (all projects)'))) : h('p.muted.small', 'No playbook rules yet. Pick a starter or build one from your best project on the Playbook page.')),
     h('section.stack', h('div.spread', h('h2', `Lessons (${lessons.length})`), h('button.btn.small', { onclick: () => editLesson(null, reload, { project_id: id }) }, 'Add')),
@@ -682,7 +711,15 @@ function editProject(p, onChange) {
     cloudflare_zone: h('input', { type: 'text', value: ws.cloudflare_zone || '', placeholder: 'myapp.com' }),
     cloudflare_pages: h('input', { type: 'text', value: ws.cloudflare_pages || '', placeholder: 'Pages project (optional)' }),
     cloudflare_worker: h('input', { type: 'text', value: ws.cloudflare_worker || '', placeholder: 'Worker name (optional)' }),
+    netlify_site: h('input', { type: 'text', value: ws.netlify_site || '', placeholder: 'myapp.netlify.app' }),
+    render_service: h('input', { type: 'text', value: ws.render_service || '', placeholder: 'srv-...' }),
+    railway_project: h('input', { type: 'text', value: ws.railway_project || '', placeholder: 'project ID from the address' }),
+    railway_service: h('input', { type: 'text', value: ws.railway_service || '', placeholder: 'service ID (optional)' }),
+    posthog_project: h('input', { type: 'text', value: ws.posthog_project || '', placeholder: 'e.g. 12345' }),
   };
+  const railwayKind = h('select', h('option', { value: 'account', selected: ws.railway_token_kind !== 'project' }, 'Account or workspace token'), h('option', { value: 'project', selected: ws.railway_token_kind === 'project' }, 'Project token'));
+  const posthogHost = h('select', h('option', { value: 'us' }, 'US cloud'), h('option', { value: 'eu', selected: ws.posthog_host === 'eu' }, 'EU cloud'),
+    ws.posthog_host && !['us', 'eu'].includes(ws.posthog_host) ? h('option', { value: ws.posthog_host, selected: true }, ws.posthog_host) : null);
   const teams = (me.teams || []);
   const share = h('select', h('option', { value: '' }, 'Only me (private)'), teams.map((t) => h('option', { value: t.id, selected: p.team_id === t.id }, `Shared with ${t.name}`)));
   if (p.team_id && !teams.some((t) => t.id === p.team_id)) share.append(h('option', { value: p.team_id, selected: true }, `Shared with ${p.team_name || 'a team'}`));
@@ -698,11 +735,18 @@ function editProject(p, onChange) {
     h('label.check', wChecks.ai_models, 'Check AI models and keys (OpenAI / Anthropic, and model names in this project\'s GitHub code)'),
     h('label', 'Firebase project ID', wText.firebase_project),
     h('div.row', h('label', { style: 'flex:1' }, 'Cloudflare account ID', wText.cloudflare_account), h('label', { style: 'flex:1' }, 'Domain on Cloudflare', wText.cloudflare_zone)),
-    h('div.row', h('label', { style: 'flex:1' }, 'Cloudflare Pages project', wText.cloudflare_pages), h('label', { style: 'flex:1' }, 'Cloudflare Worker', wText.cloudflare_worker))), (close) => [
+    h('div.row', h('label', { style: 'flex:1' }, 'Cloudflare Pages project', wText.cloudflare_pages), h('label', { style: 'flex:1' }, 'Cloudflare Worker', wText.cloudflare_worker)),
+    h('label', 'Netlify site', wText.netlify_site),
+    h('label', 'Render service ID', wText.render_service),
+    h('div.row', h('label', { style: 'flex:1' }, 'Railway project ID', wText.railway_project), h('label', { style: 'flex:1' }, 'Railway service ID', wText.railway_service)),
+    h('label', 'Railway token type', railwayKind),
+    h('div.row', h('label', { style: 'flex:1' }, 'PostHog project ID', wText.posthog_project), h('label', { style: 'flex:1' }, 'PostHog region', posthogHost))), (close) => [
     h('button.btn.primary', { onclick: async () => {
       const body = { stripe_watch: stripeWatch.checked, actions_watch: actionsWatch.checked, watch_settings: {} };
       for (const [k, el] of Object.entries(wChecks)) body.watch_settings[k] = el.checked;
       for (const [k, el] of Object.entries(wText)) body.watch_settings[k] = el.value.trim() || null;
+      body.watch_settings.railway_token_kind = railwayKind.value;
+      body.watch_settings.posthog_host = posthogHost.value;
       for (const [k, el] of Object.entries(f)) body[k] = el.value.trim() || (k === 'name' ? p.name : null);
       if (teams.length || p.team_id) body.team_id = share.value || null;
       try { await api(`/projects/${p.id}`, { method: 'PATCH', body }); close(); toast('Saved'); onChange(); } catch (err) { showError(err); }
@@ -1036,6 +1080,14 @@ const INTEGRATIONS = [
     how: ['In the Firebase console, open Project settings, then Service accounts, then "Generate new private key". A file downloads.', 'In Google Cloud IAM (console.cloud.google.com/iam-admin), give that service account the "Logs Viewer" role.', 'Open the file, copy everything, and paste it below. The project ID fills in by itself.'] },
   { id: 'cloudflare', name: 'Cloudflare', what: 'Spots Worker errors, failed Pages builds, and domain problems: nameservers not switched, SSL set to Flexible (the usual cause of "too many redirects"), certificates not active.',
     how: ['In Cloudflare, open My Profile, then API Tokens, then Create Token, then "Create Custom Token".', 'Permissions (all Read): Account > Workers Observability, Account > Cloudflare Pages, Zone > Zone, Zone > SSL and Certificates, Zone > Zone Settings.', 'Paste the token below, then add your account ID and domain in the project\'s Settings.'] },
+  { id: 'netlify', name: 'Netlify', what: 'Spots failed Netlify deploys and builds, with the error message, and matches them to fixes you already know.',
+    how: ['In Netlify, open User settings, then Applications, then "New access token".', 'Name it StackMinder and pick an expiry.', 'Paste the token below, then add the site name (myapp.netlify.app) in the project\'s Settings.'] },
+  { id: 'render', name: 'Render', what: 'Spots failed Render builds and deploys (build failed, update failed, pre-deploy failed).',
+    how: ['In Render, open Account settings, then API keys, then "Create API key".', 'Paste the key below (starts with rnd_).', 'Add the service ID (starts with srv-, it is in the service\'s address) in the project\'s Settings.'] },
+  { id: 'railway', name: 'Railway', what: 'Spots Railway deployments that failed or crashed, with the last error lines from the log.',
+    how: ['In Railway, open Account settings, then Tokens, and create a token. A project token (project Settings, then Tokens) also works.', 'Paste the token below.', 'Add the project ID (from the project\'s address) in the project\'s Settings, and say which kind of token it is.'] },
+  { id: 'posthog', name: 'PostHog', what: 'Reads the exceptions your users hit in the browser (PostHog error tracking) in the last day, with how many people hit each, and matches them to known fixes.',
+    how: ['In PostHog, open Settings, then Personal API keys, then "Create personal API key".', 'Give it the "Query Read" scope only, limited to this project.', 'Paste the key below (starts with phx_), then add the project ID and region in the project\'s Settings.'] },
 ];
 
 function chatCard(provider, chat, projects) {

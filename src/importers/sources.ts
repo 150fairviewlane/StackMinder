@@ -14,8 +14,12 @@ import { fetchResendErrors } from './resend.js';
 import { fetchAiModelProblems } from './aiModels.js';
 import { fetchFirebaseErrors, parseServiceAccount } from './firebase.js';
 import { fetchCloudflareErrors } from './cloudflare.js';
+import { fetchNetlifyErrors, fetchRenderErrors, fetchRailwayErrors } from './hosting.js';
+import { fetchPosthogErrors } from './posthog.js';
+import { HOOK_SERVICES, type HookService } from './hooks.js';
 
-export type PulledSource = Exclude<ProductionSource, 'email'>;
+export type PulledSource = Exclude<ProductionSource, 'email' | HookService>;
+export { HOOK_SERVICES };
 export const PULLED_SOURCES: PulledSource[] = [
   'supabase',
   'vercel',
@@ -26,6 +30,10 @@ export const PULLED_SOURCES: PulledSource[] = [
   'ai_models',
   'firebase',
   'cloudflare',
+  'netlify',
+  'render',
+  'railway',
+  'posthog',
 ];
 
 /** Per-project settings for the newer sources (projects.watch_settings). */
@@ -38,6 +46,13 @@ export interface WatchSettings {
   cloudflare_zone?: string | null;
   cloudflare_pages?: string | null;
   cloudflare_worker?: string | null;
+  netlify_site?: string | null;
+  render_service?: string | null;
+  railway_project?: string | null;
+  railway_service?: string | null;
+  railway_token_kind?: 'account' | 'project' | null;
+  posthog_project?: string | null;
+  posthog_host?: string | null;
 }
 
 export function watchOf(project: Project): WatchSettings {
@@ -123,6 +138,31 @@ export async function productionFetcher(
           fetchImpl,
         });
     }
+    case 'netlify': {
+      if (!w.netlify_site) return 'Add the Netlify site name in this project\'s Settings first.';
+      const token = await getSecret(db, userId, 'netlify');
+      if (!token) return 'Connect Netlify on the Integrations page first.';
+      return () => fetchNetlifyErrors({ token, site: w.netlify_site!, fetchImpl });
+    }
+    case 'render': {
+      if (!w.render_service) return 'Add the Render service ID in this project\'s Settings first.';
+      const key = await getSecret(db, userId, 'render');
+      if (!key) return 'Connect Render on the Integrations page first.';
+      return () => fetchRenderErrors({ key, service: w.render_service!, fetchImpl });
+    }
+    case 'railway': {
+      if (!w.railway_project) return 'Add the Railway project ID in this project\'s Settings first.';
+      const token = await getSecret(db, userId, 'railway');
+      if (!token) return 'Connect Railway on the Integrations page first.';
+      return () =>
+        fetchRailwayErrors({ token, tokenKind: w.railway_token_kind ?? 'account', projectId: w.railway_project!, serviceId: w.railway_service, fetchImpl });
+    }
+    case 'posthog': {
+      if (!w.posthog_project) return 'Add the PostHog project ID in this project\'s Settings first.';
+      const key = await getSecret(db, userId, 'posthog');
+      if (!key) return 'Connect PostHog on the Integrations page first.';
+      return () => fetchPosthogErrors({ key, projectId: w.posthog_project!, host: w.posthog_host, fetchImpl });
+    }
   }
 }
 
@@ -139,6 +179,10 @@ export function configuredSources(project: Project): PulledSource[] {
     ai_models: Boolean(w.ai_models),
     firebase: Boolean(w.firebase_project),
     cloudflare: Boolean(w.cloudflare_account || w.cloudflare_zone),
+    netlify: Boolean(w.netlify_site),
+    render: Boolean(w.render_service),
+    railway: Boolean(w.railway_project),
+    posthog: Boolean(w.posthog_project),
   };
   return PULLED_SOURCES.filter((s) => on[s]);
 }

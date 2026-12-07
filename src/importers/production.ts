@@ -31,7 +31,16 @@ export type ProductionSource =
   | 'resend'
   | 'ai_models'
   | 'firebase'
-  | 'cloudflare';
+  | 'cloudflare'
+  | 'netlify'
+  | 'render'
+  | 'railway'
+  | 'posthog'
+  | 'betterstack'
+  | 'uptimerobot'
+  | 'crisp'
+  | 'intercom'
+  | 'tally';
 
 export const SOURCE_LABEL: Record<ProductionSource, string> = {
   supabase: 'Supabase',
@@ -44,6 +53,15 @@ export const SOURCE_LABEL: Record<ProductionSource, string> = {
   ai_models: 'The AI model check',
   firebase: 'Firebase',
   cloudflare: 'Cloudflare',
+  netlify: 'Netlify',
+  render: 'Render',
+  railway: 'Railway',
+  posthog: 'PostHog',
+  betterstack: 'Better Stack',
+  uptimerobot: 'UptimeRobot',
+  crisp: 'A Crisp chat',
+  intercom: 'An Intercom conversation',
+  tally: 'A Tally bug report form',
 };
 
 export interface ProdError {

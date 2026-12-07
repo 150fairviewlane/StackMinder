@@ -299,3 +299,14 @@ Reviewed every entry point (MCP, dashboard API, webhooks, OAuth callback, cron, 
 - **No database renames.** Table and column names never contained the product name, so no migration was needed. The local test database is now `stackminder_test`.
 - The repository name in docs is now `150fairviewlane/stackminder` (Dave hasn't created it yet; any name works).
 
+
+## Run 9b: more sources (Dec 7 overnight)
+
+- **Netlify, Render, Railway, PostHog are read with a token** like the other sources. Netlify reads failed deploys (state "error") in the last 72 hours; Render reads build_failed, update_failed and pre_deploy_failed; Railway reads FAILED and CRASHED deployments and the error lines of the newest one only (to stay inside Railway's rate limits); PostHog runs one HogQL query over `$exception` events in the last day, skipping browser noise (ResizeObserver, extension errors, "Script error").
+- **Railway token type is a setting** (account/workspace token uses Bearer, project token uses the Project-Access-Token header), because the token itself doesn't say which it is.
+- **PostHog region: "us", "eu", or a public https address only.** Self-hosted PostHog is allowed, but never plain http, IP addresses, ports, or internal-looking names, so a personal API key can't be sent to an internal address (SSRF guard, checked when saved and again before every call).
+- **Uptime monitors and user reports are push sources.** Better Stack, UptimeRobot, Crisp, Intercom and Tally call a secret per-project address `/webhooks/project/hk_.../{service}`. One token per project (projects.hook_token), made on first use, with "Make new addresses" to rotate. Unknown tokens get 404; 60 calls a minute per token plus the usual per-IP webhook limit.
+- **Only failures are saved.** UptimeRobot "up" alerts and resolved Better Stack incidents are ignored. Crisp and Intercom forward every chat message, so only messages from the visitor that contain bug words (error, broken, can't, blank page, 500...) are kept. Tally forms are assumed to be bug report forms, so every answer is kept.
+- **Customer privacy:** the visitor's name is never read; Tally fields labelled name/email/phone/address (or of email/phone type) are dropped; everything else passes through the usual redaction (emails, phones, cards, keys).
+- **No Tally signature check yet.** The secret address already proves the caller; a per-project Tally signing secret would need a new encrypted setting. Easy to add later.
+- 11 new library fixes for these sources (Netlify exit code 2 / Node version / function env vars, Render port scan / lockfile, Railway crash / internal database address, ChunkLoadError, hydration errors in production, site down after deploy, SSL expiry).

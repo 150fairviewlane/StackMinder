@@ -17,7 +17,11 @@ export type Provider =
   | 'openai'
   | 'anthropic'
   | 'firebase'
-  | 'cloudflare';
+  | 'cloudflare'
+  | 'netlify'
+  | 'render'
+  | 'railway'
+  | 'posthog';
 
 function key(): Buffer {
   const secret = config.encryptionKey;

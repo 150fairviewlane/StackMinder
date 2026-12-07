@@ -22,7 +22,16 @@ export type ImportSource =
   | 'resend'
   | 'ai_models'
   | 'firebase'
-  | 'cloudflare';
+  | 'cloudflare'
+  | 'netlify'
+  | 'render'
+  | 'railway'
+  | 'posthog'
+  | 'betterstack'
+  | 'uptimerobot'
+  | 'crisp'
+  | 'intercom'
+  | 'tally';
 
 const LESSON_SOURCE: Record<RawKind, string> = {
   commit: 'github',

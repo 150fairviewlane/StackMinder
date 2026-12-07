@@ -1028,5 +1028,28 @@ alter table public.rules add constraint rules_source_check check (source in ('ma
 -- Badge: off unless the person turns it on (it shows a public count).
 alter table public.profiles add column if not exists badge_enabled boolean not null default false;
 
+-- More sources (Run 9): Netlify, Render, Railway, PostHog (read with a
+-- token), and Better Stack, UptimeRobot, Crisp, Intercom, Tally (they call
+-- a secret per-project web address).
+alter table public.projects add column if not exists hook_token text;
+create unique index if not exists projects_hook_token on public.projects (hook_token) where hook_token is not null;
+
+alter table public.lessons drop constraint if exists lessons_source_check;
+alter table public.lessons add constraint lessons_source_check
+  check (source in ('manual', 'mcp', 'github', 'replit_memory', 'replit_md', 'lovable', 'sentry', 'demo',
+                    'supabase', 'vercel', 'stripe', 'github_actions', 'email', 'library',
+                    'clerk', 'resend', 'ai_models', 'firebase', 'cloudflare', 'slack', 'discord',
+                    'netlify', 'render', 'railway', 'posthog', 'betterstack', 'uptimerobot', 'crisp', 'intercom', 'tally'));
+alter table public.import_runs drop constraint if exists import_runs_source_check;
+alter table public.import_runs add constraint import_runs_source_check
+  check (source in ('github', 'lovable', 'sentry', 'supabase', 'vercel', 'stripe', 'github_actions', 'email',
+                    'clerk', 'resend', 'ai_models', 'firebase', 'cloudflare',
+                    'netlify', 'render', 'railway', 'posthog', 'betterstack', 'uptimerobot', 'crisp', 'intercom', 'tally'));
+alter table public.integration_secrets drop constraint if exists integration_secrets_provider_check;
+alter table public.integration_secrets add constraint integration_secrets_provider_check
+  check (provider in ('github', 'lovable', 'sentry', 'supabase', 'vercel', 'stripe',
+                      'clerk', 'resend', 'openai', 'anthropic', 'firebase', 'cloudflare',
+                      'netlify', 'render', 'railway', 'posthog'));
+
 insert into public.schema_version (id, version) values (1, 7)
   on conflict (id) do update set version = excluded.version, applied_at = now();

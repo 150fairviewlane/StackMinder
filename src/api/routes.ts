@@ -45,7 +45,7 @@ import {
 } from '../chat/connections.js';
 import { postSlackWebhook, slackAuthorizeUrl, slackConfigured } from '../chat/slack.js';
 import { discordAuthorizeUrl, discordConfigured, postDiscordWebhook } from '../chat/discord.js';
-import { productionFetcher, PULLED_SOURCES } from '../importers/sources.js';
+import { productionFetcher, PULLED_SOURCES, type PulledSource } from '../importers/sources.js';
 import { parseRepo } from '../integrations/github.js';
 import { connectedProviders, deleteSecret, getSecret, saveSecret, type Provider } from '../integrations/secrets.js';
 import { effectivePlan, hasFeature, limitsFor, PlanLimitError } from '../plans.js';
@@ -54,9 +54,11 @@ import { buildDigest } from '../alerts/digest.js';
 import { buildContextPack, packLessons } from '../packs/contextPack.js';
 import { openLessonsPullRequest, renderManagedBlock, TARGET_FILES } from '../packs/pushMode.js';
 import { withService } from '../db.js';
+import { isSafePosthogHost } from '../importers/posthog.js';
+import { HOOK_SERVICES, hookUrls, newHookToken, UPTIMEROBOT_TEMPLATE } from '../importers/hooks.js';
 import { FIX_LADDER, STANDARD_INSTRUCTION, STRONG_INSTRUCTION, toolSetups } from '../setup/instructions.js';
 
-const PROVIDERS = ['github', 'lovable', 'sentry', 'supabase', 'vercel', 'stripe', 'clerk', 'resend', 'openai', 'anthropic', 'firebase', 'cloudflare'] as const;
+const PROVIDERS = ['github', 'lovable', 'sentry', 'supabase', 'vercel', 'stripe', 'clerk', 'resend', 'openai', 'anthropic', 'firebase', 'cloudflare', 'netlify', 'render', 'railway', 'posthog'] as const;
 
 /** Quick sanity checks so a wrong token is caught when pasted, not at the first import. */
 function checkToken(provider: Provider, t: string): string | null {
@@ -76,6 +78,12 @@ function checkToken(provider: Provider, t: string): string | null {
     const sa = parseServiceAccount(t);
     if (typeof sa === 'string') return sa;
   }
+  if (provider === 'render' && !/^rnd_/.test(t)) return 'Render API keys start with rnd_ (Account settings > API keys).';
+  if (provider === 'posthog') {
+    if (/^phc_/.test(t)) return 'That is the project key used in your app. Create a personal API key (starts with phx_) with the "Query Read" scope under Settings > Personal API keys.';
+    if (!/^phx_/.test(t)) return 'PostHog personal API keys start with phx_.';
+  }
+  if (provider === 'railway' && !/^[0-9a-f-]{32,40}$/i.test(t)) return 'Railway tokens look like a long id with dashes (Account settings > Tokens, or the project\'s Settings > Tokens).';
   return null;
 }
 
@@ -236,6 +244,13 @@ export function apiRouter(deps: ApiDeps): Router {
             cloudflare_zone: z.string().trim().toLowerCase().regex(/^[a-z0-9.-]+\.[a-z]{2,}$/, 'Domain should look like myapp.com').nullable().optional(),
             cloudflare_pages: z.string().trim().max(100).nullable().optional(),
             cloudflare_worker: z.string().trim().max(100).nullable().optional(),
+            netlify_site: z.string().trim().toLowerCase().max(200).regex(/^[a-z0-9][a-z0-9.:/_-]*$/, 'Netlify site: its name (myapp.netlify.app) or its API ID (Site configuration > General).').nullable().optional(),
+            render_service: z.string().trim().regex(/^srv-[a-z0-9]{10,40}$/, 'Render service ID starts with srv- (it is in the service\'s address in the Render dashboard).').nullable().optional(),
+            railway_project: z.string().trim().regex(/^[0-9a-f-]{32,40}$/i, 'Railway project ID: the long id in the project\'s address (railway.com/project/...).').nullable().optional(),
+            railway_service: z.string().trim().regex(/^[0-9a-f-]{32,40}$/i, 'Railway service ID: the long id after /service/ in the address.').nullable().optional(),
+            railway_token_kind: z.enum(['account', 'project']).nullable().optional(),
+            posthog_project: z.string().trim().regex(/^\d{1,12}$/, 'PostHog project ID is a number (Settings > Project > Project ID).').nullable().optional(),
+            posthog_host: z.string().trim().max(200).refine(isSafePosthogHost, 'PostHog region: "us", "eu", or your own https address.').nullable().optional(),
           })
           .strict()
           .optional(),
@@ -1061,7 +1076,7 @@ export function apiRouter(deps: ApiDeps): Router {
     if (!(PULLED_SOURCES as string[]).includes(String(req.params.source))) return next();
     try {
       const userId = req.user!.id;
-      const source = req.params.source as Exclude<ProductionSource, 'email'>;
+      const source = req.params.source as PulledSource;
       const project = await withUser(db, userId, (tx) => mem.findProject(tx, uuid.parse(req.params.id)));
       if (!project) throw new HttpError(404, 'Project not found.');
       const fetchErrors = await productionFetcher(db, userId, project, source, deps.fetchImpl);
@@ -1088,6 +1103,20 @@ export function apiRouter(deps: ApiDeps): Router {
       await tx.query(`update projects set inbox_token = $2 where id = $1`, [id, token]);
     }
     return { address: inboxAddress(token) };
+  }));
+
+  // The project's webhook addresses for uptime monitors and bug reports
+  // (created on first use; ?rotate=1 makes new ones and retires the old).
+  r.post('/projects/:id/hooks', asUser(db, async (req, _res, tx) => {
+    const id = uuid.parse(req.params.id);
+    const cur = (await tx.query(`select hook_token from projects where id = $1`, [id])).rows[0];
+    if (!cur) throw new HttpError(404, 'Project not found.');
+    let token = cur.hook_token as string | null;
+    if (!token || req.query.rotate === '1') {
+      token = newHookToken();
+      await tx.query(`update projects set hook_token = $2 where id = $1`, [id, token]);
+    }
+    return { urls: hookUrls(token), services: HOOK_SERVICES, uptimerobot_template: UPTIMEROBOT_TEMPLATE };
   }));
 
   // --- Billing -------------------------------------------------------------

@@ -27,6 +27,7 @@ import { mountUnsubscribe } from './alerts/unsubscribe.js';
 import crypto from 'node:crypto';
 import { mountOAuth } from './auth/oauthRoutes.js';
 import { handleInboundEmail, parseInbound, verifySvix } from './importers/inbox.js';
+import { HOOK_SERVICES, handleProjectHook, isHookToken, type HookService } from './importers/hooks.js';
 import type { MetadataFetcher } from './auth/oauth.js';
 
 export interface AppDeps {
@@ -141,6 +142,39 @@ export function createApp(deps: AppDeps): Express {
       res.status(500).json({ error: 'Could not process the email' });
     }
   });
+
+  // Push sources: uptime monitors and user bug reports (Better Stack,
+  // UptimeRobot, Crisp, Intercom, Tally). The project's secret token in the
+  // address says which project it is for.
+  app.post(
+    '/webhooks/project/:token/:service',
+    limitBy(limiter, 'webhook-ip', { max: 300 }, ip),
+    limitBy(limiter, 'project-hook', { max: 60 }, (req) => String(req.params.token ?? '')),
+    express.raw({ type: '*/*', limit: '256kb' }),
+    async (req, res) => {
+      const token = String(req.params.token ?? '');
+      const service = String(req.params.service ?? '') as HookService;
+      if (!isHookToken(token) || !HOOK_SERVICES.includes(service)) return void res.status(404).json({ error: 'Not found' });
+      const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
+      let body: any = {};
+      try {
+        body = raw ? JSON.parse(raw) : {};
+      } catch {
+        body = Object.fromEntries(new URLSearchParams(raw));
+      }
+      // UptimeRobot can also send its values in the query string.
+      if (service === 'uptimerobot' && body && typeof body === 'object') body = { ...req.query, ...body };
+      try {
+        const out = await handleProjectHook(deps.db, token, service, body);
+        if (out.status === 'unknown_project') return void res.status(404).json({ error: 'Not found' });
+        if (out.status === 'ignored') return void res.status(200).json({ accepted: false, reason: out.reason });
+        res.status(200).json({ accepted: true, linked: out.result.linked.length, library: out.result.library.length, saved: out.result.lessonsCreated });
+      } catch (err) {
+        console.error('[hooks] failed', service, err);
+        res.status(500).json({ error: 'Could not process the webhook' });
+      }
+    },
+  );
 
   // Slack Events API: "fixed it" messages in threads.
   app.post('/webhooks/slack/events', limitBy(limiter, 'webhook-ip', { max: 600 }, ip), express.raw({ type: '*/*', limit: '1mb' }), async (req, res) => {
