@@ -28,7 +28,7 @@ export async function fetchActionsFailures(opts: { repo: string; token: string; 
       let lines: string[] = [];
       try {
         const res = await f(`https://api.github.com/repos/${opts.repo}/actions/jobs/${job.id}/logs`, {
-          headers: { Authorization: `Bearer ${opts.token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'DejaFixed', 'X-GitHub-Api-Version': '2022-11-28' },
+          headers: { Authorization: `Bearer ${opts.token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'StackMinder', 'X-GitHub-Api-Version': '2022-11-28' },
           redirect: 'follow',
         });
         if (res.ok) lines = errorLines((await res.text()).slice(-MAX_LOG_BYTES));

@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
+import { hashKey, resolveApiKey } from '../src/auth/apiKeys.js';
 import { createApp } from '../src/app.js';
 import { checkRates, healthFor } from '../src/core/checkRate.js';
 import { withUser } from '../src/db.js';
@@ -43,7 +44,7 @@ describe('dashboard API', () => {
     expect(c.body).toHaveProperty('demoMode', false);
     const page = await request(app).get('/memories');
     expect(page.status).toBe(200);
-    expect(page.text).toMatch(/<title>DejaFixed<\/title>/);
+    expect(page.text).toMatch(/<title>StackMinder<\/title>/);
     const lib = await request(app).get('/vendor/supabase.js');
     expect(lib.status).toBe(200);
   });
@@ -97,7 +98,13 @@ describe('dashboard API', () => {
 
   it('creates tool keys (shown once) and revokes them', async () => {
     const k = await request(app).post('/api/keys').set(as('alice')).send({ label: 'Claude' });
-    expect(k.body.key).toMatch(/^dfx_/);
+    expect(k.body.key).toMatch(/^smk_/);
+    // Keys made before the rename (dfx_) still work.
+    const legacy = 'dfx_' + 'a'.repeat(32);
+    await db.query(`insert into api_keys (user_id, label, key_prefix, key_hash) values ($1, 'Old', 'dfx_aaaaaa', $2)`, [alice, hashKey(legacy)]);
+    expect((await resolveApiKey(db, legacy))?.userId).toBe(alice);
+    expect(await resolveApiKey(db, 'xyz_' + 'a'.repeat(32))).toBeNull();
+    await db.query(`delete from api_keys where label = 'Old'`);
     expect(k.body.mcp_url_with_key).toContain(k.body.key);
     const keys = await request(app).get('/api/keys').set(as('alice'));
     expect(keys.body.keys[0]).not.toHaveProperty('key_hash');
@@ -112,8 +119,8 @@ describe('dashboard API', () => {
     const s = await request(app).get('/api/setup').set(as('alice'));
     expect(s.body.tools.map((t: { id: string }) => t.id)).toEqual(['replit', 'claude', 'chatgpt', 'lovable', 'cursor', 'claude-code', 'codex', 'grok']);
     const codex = s.body.tools.find((t: { id: string }) => t.id === 'codex');
-    expect(codex.oauth.join(' ')).toMatch(/codex mcp add dejafixed --url http.*\/mcp/);
-    expect(codex.connect.join(' ')).toMatch(/bearer_token_env_var = "DEJAFIXED_KEY"/);
+    expect(codex.oauth.join(' ')).toMatch(/codex mcp add stackminder --url http.*\/mcp/);
+    expect(codex.connect.join(' ')).toMatch(/bearer_token_env_var = "STACKMINDER_KEY"/);
     // Tools with one-tap sign-in list those steps (no key to copy).
     expect(s.body.tools.filter((t: { oauth?: string[] }) => t.oauth).map((t: { id: string }) => t.id)).toEqual(['replit', 'claude', 'chatgpt', 'lovable', 'cursor', 'claude-code', 'codex']);
     expect(s.body.instructions.standard).toMatch(/get_project_context/);

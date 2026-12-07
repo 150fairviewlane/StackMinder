@@ -27,7 +27,8 @@ describe('redactSecrets', () => {
     ['email', 'Payment failed for jane.doe@gmail.com', 'email'],
     ['card', 'card 4111 1111 1111 1111 declined', 'card number'],
     ['Supabase token', 'sbp_0123456789abcdef0123456789abcdef', 'Supabase token'],
-    ['DejaFixed key', 'dfx_abcdefghijklmnopqrstuvwxyz0123', 'DejaFixed key'],
+    ['StackMinder key', 'smk_abcdefghijklmnopqrstuvwxyz0123', 'StackMinder key'],
+    ['StackMinder key (old prefix)', 'dfx_abcdefghijklmnopqrstuvwxyz0123', 'StackMinder key'],
   ];
   for (const [name, input, label] of cases) {
     it(`removes ${name}`, () => {

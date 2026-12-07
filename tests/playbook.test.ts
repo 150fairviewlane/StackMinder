@@ -212,7 +212,7 @@ describe('playbook over MCP', () => {
     const instructions = c.getInstructions() ?? '';
     expect(instructions).toMatch(/coding playbook/);
     expect(instructions).toMatch(/Before building something new/);
-    expect(instructions).toMatch(/Want me to save that to your DejaFixed playbook/);
+    expect(instructions).toMatch(/Want me to save that to your StackMinder playbook/);
     expect(instructions).toMatch(/Tell the user in one short line/);
     await c.close();
   });
@@ -233,7 +233,7 @@ describe('playbook over MCP', () => {
     expect(out).toContain('- Put pages in src/pages. [id:');
     expect(out).not.toContain('A draft nobody approved');
     expect(out).toMatch(/call check_playbook/);
-    expect(out).toMatch(/Following your DejaFixed playbook/);
+    expect(out).toMatch(/Following your StackMinder playbook/);
 
     // A brand-new project still gets the all-projects playbook.
     const fresh = textOf(await c.callTool({ name: 'get_project_context', arguments: { project: 'Brand new app' } }));

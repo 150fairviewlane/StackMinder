@@ -155,28 +155,28 @@ describe('source readers', () => {
 describe('alert inbox parsing', () => {
   const forwarded = {
     From: 'Dave <dave@gmail.com>',
-    OriginalRecipient: 'fix-abc12345ef@in.dejafixed.com',
-    To: 'fix-abc12345ef@in.dejafixed.com',
+    OriginalRecipient: 'fix-abc12345ef@in.stackminder.app',
+    To: 'fix-abc12345ef@in.stackminder.app',
     Subject: 'Fwd: Failed production deployment on team Dave',
     TextBody: '---------- Forwarded message ---------\nFrom: Vercel <notifications@vercel.com>\nDate: Dec 6\nSubject: Failed production deployment\n\nThe build failed.\nError: Missing environment variable OPENAI_API_KEY during build\nView logs: https://vercel.com/x',
     MessageID: 'msg-1',
   };
   it('reads Postmark, Resend and plain payloads', async () => {
     const pm = (await parseInbound(forwarded))!;
-    expect(pm.to).toEqual(['fix-abc12345ef@in.dejafixed.com']);
+    expect(pm.to).toEqual(['fix-abc12345ef@in.stackminder.app']);
     expect(detectService(pm)).toBe('Vercel');
     const e = emailToError(pm);
     expect(e.title).toBe('Vercel: Failed production deployment on team Dave');
     expect(e.errorText).toMatch(/Missing environment variable OPENAI_API_KEY/);
 
-    const generic = (await parseInbound({ to: 'X <fix-abc12345ef@in.dejafixed.com>', from: 'alerts@render.com', subject: 'Deploy failed', html: '<p>Error: <b>EADDRINUSE</b></p>' }))!;
+    const generic = (await parseInbound({ to: 'X <fix-abc12345ef@in.stackminder.app>', from: 'alerts@render.com', subject: 'Deploy failed', html: '<p>Error: <b>EADDRINUSE</b></p>' }))!;
     expect(generic.text).toMatch(/Error: EADDRINUSE/);
     expect(detectService(generic)).toBe('Render');
 
     process.env.RESEND_API_KEY = 're_test';
     try {
       const { f } = fakeFetch({ 'api.resend.com/emails/receiving/em_1': () => ({ text: 'Webhook signature verification failed' }) });
-      const rs = (await parseInbound({ type: 'email.received', data: { email_id: 'em_1', from: 'Stripe <notifications@stripe.com>', to: ['fix-abc12345ef@in.dejafixed.com'], subject: 'Webhook failing' } }, { fetchImpl: f }))!;
+      const rs = (await parseInbound({ type: 'email.received', data: { email_id: 'em_1', from: 'Stripe <notifications@stripe.com>', to: ['fix-abc12345ef@in.stackminder.app'], subject: 'Webhook failing' } }, { fetchImpl: f }))!;
       expect(rs.text).toBe('Webhook signature verification failed');
       expect(detectService(rs)).toBe('Stripe');
     } finally {
@@ -211,7 +211,7 @@ describe('end to end through the app', () => {
     other = await createUser('eve@example.com');
     users.dave = u;
     users.eve = other;
-    process.env.INBOUND_EMAIL_DOMAIN = 'in.dejafixed.com';
+    process.env.INBOUND_EMAIL_DOMAIN = 'in.stackminder.app';
     process.env.INBOUND_WEBHOOK_SECRET = 'hook-secret-123';
   });
 
@@ -266,7 +266,7 @@ describe('end to end through the app', () => {
   it('alert inbox: address per project, webhook secret, unknown addresses ignored', async () => {
     const p = await project();
     const { address } = (await request(app).post(`/api/projects/${p.id}/inbox`).set(as('dave')).expect(200)).body;
-    expect(address).toMatch(/^fix-[a-z0-9]+@in\.dejafixed\.com$/);
+    expect(address).toMatch(/^fix-[a-z0-9]+@in\.stackminder\.app$/);
     expect((await request(app).post(`/api/projects/${p.id}/inbox`).set(as('dave'))).body.address).toBe(address); // stable
     expect((await request(app).get('/api/projects').set(as('dave'))).body.projects[0].inbox_address).toBe(address);
     // Eve cannot create one for Dave's project.
@@ -281,7 +281,7 @@ describe('end to end through the app', () => {
     // Same email again: nothing new.
     expect((await request(app).post('/webhooks/inbound-email/hook-secret-123').send(mail).expect(200)).body.saved).toBe(0);
     // Unknown address: accepted by the server (no retries) but ignored.
-    const stray = await request(app).post('/webhooks/inbound-email/hook-secret-123').send({ ...mail, To: 'fix-nobody123@in.dejafixed.com', OriginalRecipient: 'fix-nobody123@in.dejafixed.com' }).expect(200);
+    const stray = await request(app).post('/webhooks/inbound-email/hook-secret-123').send({ ...mail, To: 'fix-nobody123@in.stackminder.app', OriginalRecipient: 'fix-nobody123@in.stackminder.app' }).expect(200);
     expect(stray.body.accepted).toBe(false);
   });
 

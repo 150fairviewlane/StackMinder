@@ -14,7 +14,7 @@ export interface PackOptions {
 
 const oneLine = (s: string, max = 400) => {
   // HTML comments are removed so lesson text can never close or fake
-  // DejaFixed's managed block markers in replit.md / AGENTS.md.
+  // StackMinder's managed block markers in replit.md / AGENTS.md.
   const t = s.replace(/<!--|-->/g, '').replace(/\s+/g, ' ').trim();
   return t.length > max ? t.slice(0, max - 3) + '...' : t;
 };
@@ -88,7 +88,7 @@ export async function buildContextPack(tx: Tx, project: Project, opts: PackOptio
   const render = () =>
     [
       `# Project playbook and memory: ${project.name}`,
-      `_From DejaFixed, ${date}. Read this before working on the project, and follow the playbook in everything you build._`,
+      `_From StackMinder, ${date}. Read this before working on the project, and follow the playbook in everything you build._`,
       '',
       project.description ? `About: ${oneLine(project.description)}\n` : null,
       '## Playbook: how to build here',
@@ -100,8 +100,8 @@ export async function buildContextPack(tx: Tx, project: Project, opts: PackOptio
       '## How to use this',
       '- Build everything the way the playbook says. Tell me in one line when you follow one of its rules.',
       '- If an error matches one above, try that fix first instead of starting from scratch.',
-      '- If I correct how you built something, suggest a one-line rule I can add to my DejaFixed playbook.',
-      '- When you fix something new, tell me the problem and the fix in one or two lines so I can add it to DejaFixed.',
+      '- If I correct how you built something, suggest a one-line rule I can add to my StackMinder playbook.',
+      '- When you fix something new, tell me the problem and the fix in one or two lines so I can add it to StackMinder.',
     ]
       .filter((x) => x !== null)
       .join('\n');

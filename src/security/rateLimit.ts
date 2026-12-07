@@ -1,6 +1,6 @@
 // Simple in-memory rate limits (fixed one-minute windows).
 //
-// DejaFixed runs as one process on Replit, so memory is enough. If it is
+// StackMinder runs as one process on Replit, so memory is enough. If it is
 // ever scaled to several instances, each instance counts separately, which
 // only makes the limits looser, never stricter.
 

@@ -22,6 +22,10 @@ describe('managed block', () => {
     const before = `# My app\n\n${START}\nold\n${END}\n\n## Footer\n`;
     expect(mergeManagedBlock(before, block)).toBe(`# My app\n\n${block}\n\n## Footer\n`);
   });
+  it('replaces a block written before the rename (old DejaFixed markers)', () => {
+    const before = `# My app\n\n<!-- dejafixed:start -->\nold\n<!-- dejafixed:end -->\n\n## Footer\n`;
+    expect(mergeManagedBlock(before, block)).toBe(`# My app\n\n${block}\n\n## Footer\n`);
+  });
 });
 
 describe('push mode pull request', () => {
@@ -35,7 +39,7 @@ describe('push mode pull request', () => {
     await db.query(`insert into rules (user_id, project_id, rule) values ($1, $2, 'Always use pnpm')`, [u, pid]);
   });
 
-  it('opens a PR that edits only the DejaFixed section of replit.md', async () => {
+  it('opens a PR that edits only the StackMinder section of replit.md', async () => {
     const gh = fakeGithub({ repo: 'dave/recipes', commits: [], files: { 'replit.md': '# Recipes\n\nUser notes stay.\n' } });
     const app = createApp({ db, verifyToken: async () => ({ id: u, email: null }), fetchImpl: gh.fetchImpl });
     const auth = { Authorization: 'Bearer t' };
@@ -50,12 +54,12 @@ describe('push mode pull request', () => {
 
     // main is untouched; the new branch has the merged file.
     expect(gh.branches.main['replit.md']).toBe('# Recipes\n\nUser notes stay.\n');
-    const branch = Object.keys(gh.branches).find((b) => b.startsWith('dejafixed/lessons-'))!;
+    const branch = Object.keys(gh.branches).find((b) => b.startsWith('stackminder/lessons-'))!;
     const file = gh.branches[branch]['replit.md'];
-    expect(file.startsWith('# Recipes\n\nUser notes stay.\n\n<!-- dejafixed:start -->')).toBe(true);
+    expect(file.startsWith('# Recipes\n\nUser notes stay.\n\n<!-- stackminder:start -->')).toBe(true);
     expect(file).toContain('**RLS blocks insert** Fix held 2x.');
     expect(file).toContain('- Always use pnpm');
-    expect(gh.pulls[0]).toMatchObject({ head: branch, base: 'main', title: 'DejaFixed: 1 lesson for replit.md' });
+    expect(gh.pulls[0]).toMatchObject({ head: branch, base: 'main', title: 'StackMinder: 1 lesson for replit.md' });
 
     const rec = await db.query(`select target_file, pr_number, status from push_requests where user_id = $1`, [u]);
     expect(rec.rows).toEqual([{ target_file: 'replit.md', pr_number: 1, status: 'open' }]);
@@ -63,7 +67,7 @@ describe('push mode pull request', () => {
 
   it('creates AGENTS.md when the repo has none, and skips the PR when nothing changed', async () => {
     const gh = fakeGithub({ repo: 'dave/recipes', commits: [], files: {} });
-    const block = `${START}\n## Lessons from DejaFixed\n_Updated 2026-12-01._\nx\n${END}`;
+    const block = `${START}\n## Lessons from StackMinder\n_Updated 2026-12-01._\nx\n${END}`;
     const first = await openLessonsPullRequest({ token: 'test-token', repo: 'dave/recipes', targetFile: 'AGENTS.md', block, projectName: 'Recipes', lessonCount: 1, fetchImpl: gh.fetchImpl });
     expect(first.unchanged).toBe(false);
     const branch = first.branch!;

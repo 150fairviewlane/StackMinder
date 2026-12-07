@@ -1,4 +1,4 @@
-/* Fonts are served by DejaFixed itself (no Google Fonts request). */
+/* Fonts are served by StackMinder itself (no Google Fonts request). */
 @font-face { font-family: 'Inter'; font-style: normal; font-weight: 400; font-display: swap; src: url('/vendor/fonts/inter-400.woff2') format('woff2'); }
 @font-face { font-family: 'Inter'; font-style: normal; font-weight: 500; font-display: swap; src: url('/vendor/fonts/inter-500.woff2') format('woff2'); }
 @font-face { font-family: 'Inter'; font-style: normal; font-weight: 600; font-display: swap; src: url('/vendor/fonts/inter-600.woff2') format('woff2'); }

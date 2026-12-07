@@ -2,7 +2,7 @@
 //
 //  1. Stops billing: cancels their own subscription and the Team
 //     subscriptions of teams they own, right away, so nobody is charged again.
-//  2. Deletes the sign-in account. Every DejaFixed table references
+//  2. Deletes the sign-in account. Every StackMinder table references
 //     auth.users with "on delete cascade", so projects, lessons, rules, keys,
 //     stored tokens, alerts and digests go with it. Teams they own are
 //     deleted; projects other people shared into those teams go back to

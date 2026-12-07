@@ -68,7 +68,7 @@ export async function fetchCloudflareErrors(opts: { token: string; settings: Clo
       const body = await call(f, opts.token, `/accounts/${encodeURIComponent(account)}/workers/observability/telemetry/query`, {
         method: 'POST',
         body: {
-          queryId: 'dejafixed-worker-errors',
+          queryId: 'stackminder-worker-errors',
           timeframe: { from: now.getTime() - (opts.hours ?? 24) * 3600_000, to: now.getTime() },
           view: 'events',
           limit: 100,

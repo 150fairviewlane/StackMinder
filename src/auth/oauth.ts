@@ -1,4 +1,4 @@
-// One-tap sign-in for AI tools: DejaFixed is an OAuth 2.1 authorization
+// One-tap sign-in for AI tools: StackMinder is an OAuth 2.1 authorization
 // server for its own MCP endpoint, following the MCP authorization spec
 // (2025-11-25 and 2026-07-28 revisions):
 //
@@ -13,7 +13,7 @@
 // (client_id is an https URL that serves their metadata), which is what the
 // newest MCP clients prefer.
 //
-// A tool that signs in this way gets an ordinary DejaFixed access key that
+// A tool that signs in this way gets an ordinary StackMinder access key that
 // expires after an hour and is refreshed by the tool. It shows up on the
 // Setup page like any other key and can be removed there.
 
@@ -25,6 +25,7 @@ import { withService, withUser } from '../db.js';
 import { config } from '../config.js';
 import { effectivePlan, limitsFor, PlanLimitError } from '../plans.js';
 import { hashKey } from './apiKeys.js';
+import { KEY_PREFIX } from './apiKeys.js';
 
 export const ACCESS_TTL_S = 3600;
 export const REFRESH_TTL_DAYS = 90;
@@ -39,7 +40,7 @@ export function protectedResourceMetadata() {
     authorization_servers: [config.appUrl],
     bearer_methods_supported: ['header'],
     scopes_supported: [SCOPE],
-    resource_name: 'DejaFixed',
+    resource_name: 'StackMinder',
     resource_documentation: `${config.appUrl}/#/setup`,
   };
 }
@@ -256,7 +257,7 @@ export interface CheckedRequest {
   params: AuthorizeParams;
 }
 
-/** An error the user should see on DejaFixed's page (the tool cannot be told safely). */
+/** An error the user should see on StackMinder's page (the tool cannot be told safely). */
 export class AuthorizePageError extends Error {}
 
 export function redirectWith(redirectUri: string, values: Record<string, string | undefined>): string {
@@ -272,7 +273,7 @@ export function redirectWith(redirectUri: string, values: Record<string, string 
  */
 export async function checkAuthorizeRequest(db: Db, p: AuthorizeParams, fetcher?: MetadataFetcher): Promise<CheckedRequest> {
   const client = p.client_id ? await findClient(db, p.client_id, fetcher) : null;
-  if (!client) throw new AuthorizePageError('This AI tool is not registered with DejaFixed. Try adding the connector again.');
+  if (!client) throw new AuthorizePageError('This AI tool is not registered with StackMinder. Try adding the connector again.');
   let redirectUri = p.redirect_uri;
   if (!redirectUri && client.redirect_uris.length === 1) redirectUri = client.redirect_uris[0];
   if (!redirectUri || !redirectUriMatches(client.redirect_uris, redirectUri)) {
@@ -367,7 +368,7 @@ export interface TokenResponse {
 }
 
 async function issue(db: Db, userId: string, client: { client_id: string; client_name: string }): Promise<TokenResponse> {
-  const access = 'dfx_' + crypto.randomBytes(24).toString('base64url');
+  const access = KEY_PREFIX + crypto.randomBytes(24).toString('base64url');
   const refresh = token('dfr_', 32);
   // Server privileges, one transaction: replace the tool's old key, check the
   // plan, create the key and its refresh grant together.
@@ -379,7 +380,7 @@ async function issue(db: Db, userId: string, client: { client_id: string; client
     ]);
     const plan = await effectivePlan(tx, userId);
     const active = (await tx.query('select count(*)::int as n from api_keys where user_id = $1 and revoked_at is null', [userId])).rows[0].n;
-    if (active >= limitsFor(plan).tools) throw new OAuthError('access_denied', 'Your DejaFixed plan has no free tool slots. Remove a tool on the Setup page.');
+    if (active >= limitsFor(plan).tools) throw new OAuthError('access_denied', 'Your StackMinder plan has no free tool slots. Remove a tool on the Setup page.');
     const k = await tx.query(
       `insert into api_keys (user_id, label, key_prefix, key_hash, expires_at, oauth_client_id)
        values ($1, $2, $3, $4, now() + make_interval(secs => $5), $6) returning id`,
@@ -439,10 +440,10 @@ export async function exchangeToken(
       )
     ).rows[0];
     if (!g || g.client_id !== client.client_id || g.revoked_at) {
-      throw new OAuthError('invalid_grant', 'The refresh token is invalid or the tool was removed from DejaFixed.');
+      throw new OAuthError('invalid_grant', 'The refresh token is invalid or the tool was removed from StackMinder.');
     }
     // Rotate: new access key value and new refresh token, same key row.
-    const access = 'dfx_' + crypto.randomBytes(24).toString('base64url');
+    const access = KEY_PREFIX + crypto.randomBytes(24).toString('base64url');
     const refresh = token('dfr_', 32);
     await withService(db, async (tx) => {
       await tx.query(`update api_keys set key_hash = $2, key_prefix = $3, expires_at = now() + make_interval(secs => $4) where id = $1`, [

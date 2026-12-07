@@ -446,10 +446,10 @@ export function apiRouter(deps: ApiDeps): Router {
       }));
       const stamp = data.exported_at.slice(0, 10);
       if (format === 'json') {
-        res.set('Content-Disposition', `attachment; filename="dejafixed-export-${stamp}.json"`).json(data);
+        res.set('Content-Disposition', `attachment; filename="stackminder-export-${stamp}.json"`).json(data);
         return;
       }
-      const md: string[] = [`# DejaFixed export (${stamp})`, ''];
+      const md: string[] = [`# StackMinder export (${stamp})`, ''];
       const groups = new Map<string, typeof data.lessons>();
       for (const l of data.lessons) {
         const k = l.project ?? 'No project';
@@ -471,7 +471,7 @@ export function apiRouter(deps: ApiDeps): Router {
           md.push(`_Seen ${l.times_seen}x · fix held ${l.fix_worked_count}x, failed ${l.fix_failed_count}x · ${l.source}${l.tags?.length ? ` · ${l.tags.join(', ')}` : ''}_`, '');
         }
       }
-      res.set('Content-Type', 'text/markdown; charset=utf-8').set('Content-Disposition', `attachment; filename="dejafixed-export-${stamp}.md"`).send(md.join('\n'));
+      res.set('Content-Type', 'text/markdown; charset=utf-8').set('Content-Disposition', `attachment; filename="stackminder-export-${stamp}.md"`).send(md.join('\n'));
     } catch (err) {
       next(err);
     }
@@ -490,7 +490,7 @@ export function apiRouter(deps: ApiDeps): Router {
     ).rows[0];
     const steps = [
       { key: 'key', title: 'Create a key for your first AI tool', done: f.key, href: '#/setup' },
-      { key: 'connected', title: 'Connect DejaFixed in that tool', done: f.connected, href: '#/setup' },
+      { key: 'connected', title: 'Connect StackMinder in that tool', done: f.connected, href: '#/setup' },
       { key: 'instruction', title: 'Paste the standing instruction, then start a task', done: f.instruction, href: '#/setup' },
       { key: 'lesson', title: 'Save your first lesson (an agent does it after a fix, or add one yourself)', done: f.lesson, href: '#/memories?new=1' },
       { key: 'playbook', title: 'Optional: set up your playbook (one tap: pick a starter, or build it from your best project)', done: f.playbook, href: '#/playbook', optional: true },
@@ -719,7 +719,7 @@ export function apiRouter(deps: ApiDeps): Router {
     }
   });
 
-  // Paste a webhook address (alerts only, works without DejaFixed's own Slack/Discord app).
+  // Paste a webhook address (alerts only, works without StackMinder's own Slack/Discord app).
   r.put('/chat/:provider', async (req, res, next) => {
     try {
       const provider = chatProvider.parse(req.params.provider);
@@ -759,10 +759,10 @@ export function apiRouter(deps: ApiDeps): Router {
       const provider = chatProvider.parse(req.params.provider);
       const c = (await chatConnectionsFor(db, req.user!.id)).find((x) => x.provider === provider);
       if (!c?.webhook_url) throw new HttpError(404, 'Not connected.');
-      const text = 'DejaFixed is connected. Live errors with a known fix will show up here.';
+      const text = 'StackMinder is connected. Live errors with a known fix will show up here.';
       try {
         if (provider === 'slack') await postSlackWebhook(c.webhook_url, text, deps.fetchImpl);
-        else await postDiscordWebhook(c.webhook_url, { title: 'DejaFixed is connected', description: text }, deps.fetchImpl);
+        else await postDiscordWebhook(c.webhook_url, { title: 'StackMinder is connected', description: text }, deps.fetchImpl);
       } catch (err) {
         throw new HttpError(502, `${provider === 'slack' ? 'Slack' : 'Discord'} did not accept the message (${(err as Error).message}). The webhook may have been deleted; connect again.`);
       }

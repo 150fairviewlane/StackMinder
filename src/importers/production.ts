@@ -139,7 +139,7 @@ export async function runProductionImport(opts: {
                 userId,
                 project.id,
                 `Live error with a common fix: ${e.title.slice(0, 120)}`,
-                `${label} reported this in ${project.name}${times}. DejaFixed's library suggests (${lib.title}): ${lib.fix.slice(0, 300)}`,
+                `${label} reported this in ${project.name}${times}. StackMinder's library suggests (${lib.title}): ${lib.fix.slice(0, 300)}`,
                 `${source}:${e.ref}:lib:${lib.id}`,
               ],
             );

@@ -92,24 +92,24 @@ describe('Lovable importer', () => {
   it('writes lessons into Lovable knowledge without losing what was there', async () => {
     knowledge = 'Use a friendly tone. Brand color is green.';
     const c = await client();
-    const block = '<!-- dejafixed:start -->\n## Lessons from DejaFixed\n- RLS: add insert policy\n<!-- dejafixed:end -->';
+    const block = '<!-- stackminder:start -->\n## Lessons from StackMinder\n- RLS: add insert policy\n<!-- stackminder:end -->';
     await pushLovableKnowledge(c, 'lov-1', block);
-    expect(knowledge.startsWith('Use a friendly tone. Brand color is green.\n\n<!-- dejafixed:start -->')).toBe(true);
+    expect(knowledge.startsWith('Use a friendly tone. Brand color is green.\n\n<!-- stackminder:start -->')).toBe(true);
     await pushLovableKnowledge(c, 'lov-1', block.replace('RLS', 'RLS (updated)'));
-    expect(knowledge.match(/dejafixed:start/g)).toHaveLength(1);
+    expect(knowledge.match(/stackminder:start/g)).toHaveLength(1);
     expect(knowledge).toContain('RLS (updated)');
     await c.close();
   });
 
-  it('trims DejaFixed lessons to fit Lovable 10,000 character limit', async () => {
+  it('trims StackMinder lessons to fit Lovable 10,000 character limit', async () => {
     knowledge = 'x'.repeat(9000);
     const c = await client();
     const lines = Array.from({ length: 100 }, (_, i) => `- lesson ${i} ${'y'.repeat(40)}`);
-    const block = ['<!-- dejafixed:start -->', '## Lessons', ...lines, '<!-- dejafixed:end -->'].join('\n');
+    const block = ['<!-- stackminder:start -->', '## Lessons', ...lines, '<!-- stackminder:end -->'].join('\n');
     const { chars } = await pushLovableKnowledge(c, 'lov-1', block);
     expect(chars).toBeLessThanOrEqual(10_000);
     expect(knowledge.startsWith('x'.repeat(9000))).toBe(true);
-    expect(knowledge).toContain('<!-- dejafixed:end -->');
+    expect(knowledge).toContain('<!-- stackminder:end -->');
     await c.close();
   });
 });
@@ -160,6 +160,6 @@ describe('Lovable connection and routes', () => {
 
     const push = await request(app).post(`/api/projects/${pid}/push-lovable`).set(auth);
     expect(push.status).toBe(200);
-    expect(knowledge).toMatch(/^Keep it simple\.\n\n<!-- dejafixed:start -->/);
+    expect(knowledge).toMatch(/^Keep it simple\.\n\n<!-- stackminder:start -->/);
   });
 });

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import pg from 'pg';
 
 export const ADMIN_URL = process.env.TEST_ADMIN_URL ?? 'postgresql://postgres@localhost:5432/postgres';
-export const TEST_DB = 'dejafixed_test';
+export const TEST_DB = 'stackminder_test';
 
 export default async function setup() {
   const admin = new pg.Client({ connectionString: ADMIN_URL });

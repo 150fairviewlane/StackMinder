@@ -1,5 +1,5 @@
 // Browser end-to-end check of the dashboard, the way a person uses it on an
-// iPad. Starts DejaFixed in demo mode on a scratch database, then clicks
+// iPad. Starts StackMinder in demo mode on a scratch database, then clicks
 // through every page in headless Chrome.
 //
 //   npm run test:browser
@@ -13,8 +13,8 @@ import { setTimeout as wait } from 'node:timers/promises';
 import pg from 'pg';
 import { chromium } from 'playwright-core';
 
-const admin = (process.env.TEST_DATABASE_URL ?? 'postgresql://postgres@localhost:5432/dejafixed_test').replace(/\/[^/]+$/, '/postgres');
-const dbName = 'dejafixed_browser';
+const admin = (process.env.TEST_DATABASE_URL ?? 'postgresql://postgres@localhost:5432/stackminder_test').replace(/\/[^/]+$/, '/postgres');
+const dbName = 'stackminder_browser';
 const dbUrl = admin.replace(/\/postgres$/, `/${dbName}`);
 const port = 3998;
 const base = `http://localhost:${port}`;
@@ -39,7 +39,7 @@ process.on('exit', stopApp);
 let ready = false;
 app.stdout.on('data', (d) => { if (String(d).includes('is running')) ready = true; });
 for (let i = 0; i < 60 && !ready; i++) await wait(500);
-if (!ready) throw new Error('DejaFixed did not start');
+if (!ready) throw new Error('StackMinder did not start');
 
 const failures = [];
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failures.push(what); };
@@ -57,7 +57,7 @@ try {
 
   await page.goto(base);
   await page.waitForTimeout(800);
-  check(await visible('Sign in to DejaFixed'), 'sign-in page shows');
+  check(await visible('Sign in to StackMinder'), 'sign-in page shows');
   check(!(await page.locator('#nav').isVisible()), 'menu hidden before sign-in');
 
   await page.getByRole('button', { name: 'Open the demo' }).click();
@@ -105,7 +105,7 @@ try {
   await go('#/memories');
   await page.getByPlaceholder(/Search lessons/).fill('Error: Hydration failed because the server rendered HTML didn\'t match the client');
   await page.waitForTimeout(1200);
-  check(await visible('From the DejaFixed library') && await visible('Next.js hydration mismatch'), 'search shows a library fix for a common error');
+  check(await visible('From the StackMinder library') && await visible('Next.js hydration mismatch'), 'search shows a library fix for a common error');
 
   // Project page
   await go('#/');
@@ -131,7 +131,7 @@ try {
 
   // Setup: tabs and the standing instruction; demo cannot create keys
   await go('#/setup');
-  check(await visible('Use DejaFixed, my coding playbook and memory'), 'standing instruction shown');
+  check(await visible('Use StackMinder, my coding playbook and memory'), 'standing instruction shown');
   await page.getByRole('button', { name: 'Claude Code' }).click();
   await page.waitForTimeout(300);
   check(await visible('claude mcp add'), 'Claude Code tab shows its command');
@@ -139,7 +139,7 @@ try {
   await page.screenshot({ path: 'docs/screenshots/ipad-setup-one-tap.png', fullPage: false });
   await page.getByRole('button', { name: 'Codex' }).click();
   await page.waitForTimeout(300);
-  check(await visible('codex mcp add dejafixed --url'), 'Codex tab shows its command');
+  check(await visible('codex mcp add stackminder --url'), 'Codex tab shows its command');
   await page.getByRole('link', { name: /Use a key instead/ }).click();
   await page.waitForTimeout(300);
   check(await visible('bearer_token_env_var'), 'Codex key fallback shows the config file lines');

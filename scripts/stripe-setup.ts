@@ -1,4 +1,4 @@
-// Creates the DejaFixed products and prices in your Stripe account (run once
+// Creates the StackMinder products and prices in your Stripe account (run once
 // in test mode, once in live mode). Safe to run again: it reuses prices with
 // the same lookup key. Prints the six STRIPE_PRICE_* values to put in
 // Replit Secrets.
@@ -17,7 +17,7 @@ const products = new Map<string, string>();
 
 for (const k of PRICE_KEYS) {
   const c = PRICE_CATALOG[k];
-  const lookup = `dejafixed_${k}`;
+  const lookup = `stackminder_${k}`;
   const found = await stripe.prices.list({ lookup_keys: [lookup], limit: 1 });
   if (found.data[0]) {
     console.log(`STRIPE_PRICE_${k.toUpperCase()}=${found.data[0].id}`);

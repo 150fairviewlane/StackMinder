@@ -100,7 +100,7 @@ export async function productionFetcher(
       ]);
       const github = project.github_repo && ghToken ? { token: ghToken, repo: project.github_repo } : null;
       if (!openaiKey && !anthropicKey && !github) {
-        return 'Connect OpenAI or Anthropic on the Integrations page, or add this project\'s GitHub repository so DejaFixed can check the models in your code.';
+        return 'Connect OpenAI or Anthropic on the Integrations page, or add this project\'s GitHub repository so StackMinder can check the models in your code.';
       }
       return () => fetchAiModelProblems({ openaiKey, anthropicKey, github, fetchImpl });
     }

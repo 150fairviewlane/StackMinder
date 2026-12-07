@@ -154,7 +154,7 @@ export async function findAlerts(tx: Tx, now = new Date()): Promise<NewAlert[]> 
       title: t.health === 'off' ? `${t.label} stopped using memory` : `${t.label} rarely checks memory`,
       body:
         t.health === 'off'
-          ? `${t.label} has not called DejaFixed in over two weeks. It may be disconnected. Use "Reconnect" on the Overview page.`
+          ? `${t.label} has not called StackMinder in over two weeks. It may be disconnected. Use "Reconnect" on the Overview page.`
           : `${t.label} checked memory in only ${t.rate}% of work sessions this month. Use "Fix it" on the Overview page.`,
       dedupeKey: `checkrate:${t.tool}:${week}`,
     });

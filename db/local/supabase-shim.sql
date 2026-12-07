@@ -1,5 +1,5 @@
 -- LOCAL TESTING ONLY. Do not run this on Supabase.
--- Recreates the small parts of Supabase that DejaFixed's schema relies on,
+-- Recreates the small parts of Supabase that StackMinder's schema relies on,
 -- so the real schema and its row-level security can be tested on plain Postgres.
 
 do $$ begin

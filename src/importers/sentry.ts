@@ -1,5 +1,5 @@
 // Sentry importer: pulls a project's production errors and links each one
-// to a fix DejaFixed already knows. Errors with no known fix are saved as
+// to a fix StackMinder already knows. Errors with no known fix are saved as
 // "open" lessons (no fix yet); when an agent later saves the fix, it merges
 // into the same lesson.
 //
@@ -132,7 +132,7 @@ export async function runSentryImport(opts: {
                 userId,
                 project.id,
                 `Production error has a known fix: ${issue.title.slice(0, 120)}`,
-                `Sentry shows ${events} event${events === 1 ? '' : 's'} in ${project.name}. DejaFixed already knows a fix (${best.title}${
+                `Sentry shows ${events} event${events === 1 ? '' : 's'} in ${project.name}. StackMinder already knows a fix (${best.title}${
                   best.project_name && best.project_name !== project.name ? `, from ${best.project_name}` : ''
                 }): ${best.fix.slice(0, 300)}`,
                 best.id,

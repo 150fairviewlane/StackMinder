@@ -1,5 +1,5 @@
 // One-tap sign-in: a real MCP client (the official SDK, the same code many AI
-// tools use) discovers DejaFixed's sign-in, registers, gets the person's
+// tools use) discovers StackMinder's sign-in, registers, gets the person's
 // approval, receives tokens, and then uses the MCP tools. Also checks the
 // security rules: PKCE, single-use codes, exact redirect addresses, refresh
 // token rotation, removal from the Setup page, plan limits.
@@ -139,7 +139,7 @@ describe('one-tap sign-in (OAuth) for AI tools', () => {
     const p = new TestProvider('Claude');
     const info = await signIn(p);
     expect(info).toMatchObject({ client_name: 'Claude', returns_to: 'claude.example', email: 'dave@example.com' });
-    expect(p.saved?.access_token).toMatch(/^dfx_/);
+    expect(p.saved?.access_token).toMatch(/^smk_/);
     expect(p.saved?.refresh_token).toMatch(/^dfr_/);
 
     const c = await connect(p);

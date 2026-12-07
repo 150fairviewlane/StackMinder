@@ -112,7 +112,7 @@ describe('weekly digest', () => {
       await refreshAlerts(tx, u, NOW);
       return buildDigest(tx, NOW);
     });
-    expect(d.subject).toBe('DejaFixed: 1 repeat bug stopped this week');
+    expect(d.subject).toBe('StackMinder: 1 repeat bug stopped this week');
     expect(d.html).toContain('&lt;script&gt;');
     expect(d.html).not.toContain('<script>alert');
     expect(d.html).toContain('Worth a look');

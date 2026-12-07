@@ -23,12 +23,12 @@ export const PRICE_PLAN: Record<PriceKey, 'builder' | 'founding' | 'pro' | 'team
 
 /** What each price is, for the setup script. Lookup keys make it re-runnable. */
 export const PRICE_CATALOG: Record<PriceKey, { product: string; amount: number; interval: 'month' | 'year'; nickname: string }> = {
-  builder_monthly: { product: 'DejaFixed Builder', amount: 1000, interval: 'month', nickname: 'Builder monthly' },
-  builder_yearly: { product: 'DejaFixed Builder', amount: 9900, interval: 'year', nickname: 'Builder yearly' },
-  founding_monthly: { product: 'DejaFixed Founding Member', amount: 500, interval: 'month', nickname: 'Founding member monthly (locked for life)' },
-  founding_yearly: { product: 'DejaFixed Founding Member', amount: 4900, interval: 'year', nickname: 'Founding member yearly (locked for life)' },
-  pro_monthly: { product: 'DejaFixed Pro', amount: 2900, interval: 'month', nickname: 'Pro monthly' },
-  team_monthly: { product: 'DejaFixed Team', amount: 1500, interval: 'month', nickname: 'Team, per seat per month' },
+  builder_monthly: { product: 'StackMinder Builder', amount: 1000, interval: 'month', nickname: 'Builder monthly' },
+  builder_yearly: { product: 'StackMinder Builder', amount: 9900, interval: 'year', nickname: 'Builder yearly' },
+  founding_monthly: { product: 'StackMinder Founding Member', amount: 500, interval: 'month', nickname: 'Founding member monthly (locked for life)' },
+  founding_yearly: { product: 'StackMinder Founding Member', amount: 4900, interval: 'year', nickname: 'Founding member yearly (locked for life)' },
+  pro_monthly: { product: 'StackMinder Pro', amount: 2900, interval: 'month', nickname: 'Pro monthly' },
+  team_monthly: { product: 'StackMinder Team', amount: 1500, interval: 'month', nickname: 'Team, per seat per month' },
 };
 
 let client: Stripe | null = null;

@@ -1,4 +1,4 @@
-// Stripe source (the user's OWN Stripe account, not DejaFixed's billing):
+// Stripe source (the user's OWN Stripe account, not StackMinder's billing):
 // webhook deliveries that failed, webhook endpoints Stripe switched off, and
 // payment failures caused by the integration (not by a customer's card).
 // Uses a restricted key (rk_...) with read access to Events and Webhook

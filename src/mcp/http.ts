@@ -1,9 +1,9 @@
 // Mounts the MCP server on the Express app.
 //
 // Each AI tool connects with its own personal access key, sent either as
-//   Authorization: Bearer dfx_...        (Replit, Cursor, Claude Code)
+//   Authorization: Bearer smk_...        (Replit, Cursor, Claude Code)
 // or inside the URL
-//   https://<app>/mcp/dfx_...             (tools that only accept a URL)
+//   https://<app>/mcp/smk_...             (tools that only accept a URL)
 
 import type { Express, Request, Response } from 'express';
 import { createMcpHandler } from '@modelcontextprotocol/server';
@@ -39,12 +39,12 @@ export function mountMcp(app: Express, db: Db, limiter = new RateLimiter()) {
       res
         .status(401)
         // Tells AI tools where to sign in (MCP authorization, RFC 9728).
-        .set('WWW-Authenticate', `Bearer realm="dejafixed", resource_metadata="${config.appUrl}/.well-known/oauth-protected-resource/mcp", scope="memory"`)
-        .json({ error: 'invalid_token', error_description: 'Missing, expired or invalid DejaFixed access key. Sign in again or create a key on the Setup page.' });
+        .set('WWW-Authenticate', `Bearer realm="stackminder", resource_metadata="${config.appUrl}/.well-known/oauth-protected-resource/mcp", scope="memory"`)
+        .json({ error: 'invalid_token', error_description: 'Missing, expired or invalid StackMinder access key. Sign in again or create a key on the Setup page.' });
       return;
     }
     const wait = limiter.hit(`mcp-key:${owner.keyId}`, LIMITS.mcpPerKey);
-    if (wait) return tooMany(res, wait, 'This key is making too many DejaFixed calls. Please slow down.');
+    if (wait) return tooMany(res, wait, 'This key is making too many StackMinder calls. Please slow down.');
     // A tool may say who it is with ?tool=..., otherwise the key's label is used.
     const toolOverride = typeof req.query.tool === 'string' ? toolSlug(req.query.tool) : undefined;
     (req as Request & { auth?: unknown }).auth = {

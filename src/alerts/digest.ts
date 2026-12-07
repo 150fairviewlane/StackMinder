@@ -52,10 +52,10 @@ export async function buildDigest(tx: Tx, now = new Date(), opts: { unsubscribeU
 
   const subject =
     s.stopped > 0
-      ? `DejaFixed: ${s.stopped} repeat bug${s.stopped === 1 ? '' : 's'} stopped this week`
+      ? `StackMinder: ${s.stopped} repeat bug${s.stopped === 1 ? '' : 's'} stopped this week`
       : alerts.length
-        ? `DejaFixed: ${alerts.length} thing${alerts.length === 1 ? '' : 's'} to look at this week`
-        : 'DejaFixed: your week in memory';
+        ? `StackMinder: ${alerts.length} thing${alerts.length === 1 ? '' : 's'} to look at this week`
+        : 'StackMinder: your week in memory';
 
   const statBox = (n: number, label: string) =>
     `<td style="padding:12px;background:#EEF2FF;border-radius:12px;text-align:center;width:25%"><div style="font:700 26px 'Space Grotesk',Arial,sans-serif;color:#3730A3">${n}</div><div style="font-size:12px;color:#475569">${esc(label)}</div></td>`;
@@ -63,7 +63,7 @@ export async function buildDigest(tx: Tx, now = new Date(), opts: { unsubscribeU
   const html = `<!doctype html><html><body style="margin:0;background:#F8FAFC;font-family:Inter,Arial,sans-serif;color:#0F172A">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#fff;border-radius:16px;border:1px solid #E2E8F0">
-<tr><td style="padding:24px 24px 8px"><div style="font:700 20px 'Space Grotesk',Arial,sans-serif">DejaFixed</div>
+<tr><td style="padding:24px 24px 8px"><div style="font:700 20px 'Space Grotesk',Arial,sans-serif">StackMinder</div>
 <div style="font-size:15px;color:#475569;margin-top:4px">Your week in memory</div></td></tr>
 <tr><td style="padding:8px 24px"><table role="presentation" width="100%" cellspacing="6"><tr>
 ${statBox(s.stopped, 'repeat bugs stopped')}${statBox(s.checks, 'memory checks')}${statBox(s.saved, 'new lessons')}${statBox(s.worked, 'fixes that held')}
@@ -100,12 +100,12 @@ ${
         .join('')}</table></td></tr>`
     : ''
 }
-<tr><td style="padding:20px 24px 24px"><a href="${esc(config.appUrl)}" style="display:inline-block;background:#4338CA;color:#fff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:600">Open DejaFixed</a>
+<tr><td style="padding:20px 24px 24px"><a href="${esc(config.appUrl)}" style="display:inline-block;background:#4338CA;color:#fff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:600">Open StackMinder</a>
 <div style="font-size:12px;color:#94A3B8;margin-top:16px">You get this because the weekly digest is on. ${opts.unsubscribeUrl ? `<a href="${esc(opts.unsubscribeUrl)}" style="color:#64748B">Unsubscribe</a> or change it on the Account page.` : 'Turn it off on the Account page.'}</div></td></tr>
 </table></td></tr></table></body></html>`;
 
   const text = [
-    'DejaFixed: your week in memory',
+    'StackMinder: your week in memory',
     '',
     `Repeat bugs stopped: ${s.stopped} (${s.hits} answered from memory, ${s.live} live errors matched to a known fix)`,
     `Memory checks: ${s.checks}`,
@@ -116,7 +116,7 @@ ${
     newLessons.length ? '\nNew lessons:' : '',
     ...newLessons.map((l) => `- ${l.title}${l.project_name ? ` (${l.project_name})` : ''}`),
     '',
-    `Open DejaFixed: ${config.appUrl}`,
+    `Open StackMinder: ${config.appUrl}`,
     opts.unsubscribeUrl ? `Unsubscribe: ${opts.unsubscribeUrl}` : '',
   ]
     .filter((l) => l !== '')
@@ -175,7 +175,7 @@ export async function sendWeeklyDigests(db: Db, now = new Date(), sender?: Email
         await refreshAlerts(tx, u.id, now);
         return buildDigest(tx, now, { unsubscribeUrl: unsubscribeUrl(u.id) });
       });
-      // Skip empty weeks for accounts that never used DejaFixed.
+      // Skip empty weeks for accounts that never used StackMinder.
       if (!d.stats.checks && !d.stats.saved && !d.html.includes('Worth a look')) continue;
       await withService(db, (tx) =>
         tx.query(

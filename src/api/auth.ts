@@ -53,7 +53,7 @@ export function requireUser(verify: TokenVerifier, opts: { demoMode?: boolean } 
       return;
     }
     if (opts.demoMode && token === 'demo') {
-      req.user = { id: DEMO_USER_ID, email: 'demo@dejafixed.com', demo: true };
+      req.user = { id: DEMO_USER_ID, email: 'demo@stackminder.app', demo: true };
       next();
       return;
     }

@@ -1,4 +1,4 @@
-// Creates DejaFixed's "Save fix to DejaFixed" message command in Discord.
+// Creates StackMinder's "Save fix to StackMinder" message command in Discord.
 // Run once after creating the Discord application:
 //   DISCORD_CLIENT_ID=... DISCORD_BOT_TOKEN=... npm run discord:register
 // (PUT replaces the app's global commands with this list.)
@@ -20,4 +20,4 @@ if (!res.ok) {
   console.error(`Discord returned ${res.status}: ${await res.text()}`);
   process.exit(1);
 }
-console.log('Done. In Discord, right-click (or long-press) a message > Apps > "Save fix to DejaFixed".');
+console.log('Done. In Discord, right-click (or long-press) a message > Apps > "Save fix to StackMinder".');

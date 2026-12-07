@@ -39,9 +39,9 @@ export async function deliverChatAlerts(db: Db, userId: string, fetchImpl: typeo
       if (new Date(a.created_at) < new Date(c.created_at)) continue;
       try {
         if (c.provider === 'slack') {
-          await postSlackWebhook(c.webhook_url!, `*${slackEscape(a.title)}*${slackEscape(where)}\n${slackEscape(a.body)}\n<${link}|Open in DejaFixed> to copy a ready-made fix prompt.`, fetchImpl);
+          await postSlackWebhook(c.webhook_url!, `*${slackEscape(a.title)}*${slackEscape(where)}\n${slackEscape(a.body)}\n<${link}|Open in StackMinder> to copy a ready-made fix prompt.`, fetchImpl);
         } else {
-          await postDiscordWebhook(c.webhook_url!, { title: `${a.title}${where}`, description: `${a.body}\n\nOpen DejaFixed to copy a ready-made fix prompt.`, url: link }, fetchImpl);
+          await postDiscordWebhook(c.webhook_url!, { title: `${a.title}${where}`, description: `${a.body}\n\nOpen StackMinder to copy a ready-made fix prompt.`, url: link }, fetchImpl);
         }
         sent++;
       } catch (err) {

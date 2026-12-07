@@ -1,4 +1,4 @@
-# Slack app for DejaFixed's one-tap "Add to Slack".
+# Slack app for StackMinder's one-tap "Add to Slack".
 # At https://api.slack.com/apps choose "Create New App" > "From a manifest",
 # paste this, and replace YOUR-APP with your published address.
 # Then copy Client ID, Client Secret and Signing Secret (Basic Information)
@@ -6,12 +6,12 @@
 # To let anyone (not just your own workspace) connect, turn on
 # "Manage Distribution" > "Activate Public Distribution".
 display_information:
-  name: DejaFixed
+  name: StackMinder
   description: Live errors with a known fix, and fixes saved when someone says "fixed it".
   background_color: "#16181d"
 features:
   bot_user:
-    display_name: DejaFixed
+    display_name: StackMinder
     always_online: false
 oauth_config:
   redirect_urls:

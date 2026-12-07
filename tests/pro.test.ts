@@ -13,7 +13,7 @@ import { closeTestDb, createUser, resetDb, testDb } from './helpers/db.js';
 
 process.env.ENCRYPTION_KEY = 'test-encryption-key-0123456789abcdef';
 process.env.CRON_SECRET = 'cron-secret-pro-tests';
-process.env.APP_URL = 'https://dejafixed.example';
+process.env.APP_URL = 'https://stackminder.example';
 process.env.STRIPE_WEBHOOK_SECRET = 'whsec_test_secret';
 process.env.STRIPE_PRICE_BUILDER_MONTHLY = 'price_bm';
 process.env.STRIPE_PRICE_FOUNDING_YEARLY = 'price_fy';
@@ -123,7 +123,7 @@ describe('auto-PR', () => {
 
     const first = await runAutoPush(db, day('2026-12-01T03:00:00Z'), { fetchImpl: gh.fetchImpl });
     expect(first).toEqual([{ projectId: pat, prUrl: 'https://github.com/dave/recipes/pull/1' }]);
-    const branch = Object.keys(gh.branches).find((b) => b.startsWith('dejafixed/lessons-'))!;
+    const branch = Object.keys(gh.branches).find((b) => b.startsWith('stackminder/lessons-'))!;
     expect(gh.branches[branch]!['replit.md']).toContain('RLS blocks insert');
     expect((await db.query(`select status from push_requests where project_id = $1`, [pat])).rows).toEqual([{ status: 'open' }]);
 
@@ -169,7 +169,7 @@ describe('export', () => {
 
     const json = await request(app).get('/api/export').set(as('free'));
     expect(json.status).toBe(200);
-    expect(json.headers['content-disposition']).toMatch(/attachment; filename="dejafixed-export-\d{4}-\d{2}-\d{2}\.json"/);
+    expect(json.headers['content-disposition']).toMatch(/attachment; filename="stackminder-export-\d{4}-\d{2}-\d{2}\.json"/);
     expect(json.body.projects.map((x: any) => x.name)).toEqual(['Garden']);
     expect(json.body.lessons.map((x: any) => x.title)).toEqual(['Images 404 after deploy']);
     expect(json.body.rules.map((x: any) => x.rule)).toEqual(['Keep images in public/']);

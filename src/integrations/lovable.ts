@@ -2,7 +2,7 @@
 // (https://docs.lovable.dev/integrations/lovable-mcp-server).
 //
 // Lovable's MCP server only accepts OAuth ("API key authentication is not
-// currently available"), so DejaFixed acts as an OAuth client: the user
+// currently available"), so StackMinder acts as an OAuth client: the user
 // clicks "Connect Lovable", signs in at Lovable, and comes back. Tokens are
 // stored encrypted and refreshed automatically by the MCP SDK.
 
@@ -53,7 +53,7 @@ function sign(value: string): string {
   return crypto.createHmac('sha256', key).update(value).digest('base64url').slice(0, 22);
 }
 
-/** OAuth client state kept in DejaFixed's database, one per user. */
+/** OAuth client state kept in StackMinder's database, one per user. */
 export class DbOAuthProvider implements OAuthClientProvider {
   authorizationUrl?: URL;
   private nonce = crypto.randomBytes(12).toString('base64url');
@@ -69,7 +69,7 @@ export class DbOAuthProvider implements OAuthClientProvider {
 
   get clientMetadata(): OAuthClientMetadata {
     return {
-      client_name: 'DejaFixed',
+      client_name: 'StackMinder',
       redirect_uris: [lovableRedirectUrl()],
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],
@@ -140,7 +140,7 @@ export async function connectLovable(db: Db, userId: string, fetchFn?: typeof fe
     authProvider: new DbOAuthProvider(db, userId),
     ...(fetchFn ? { fetch: fetchFn } : {}),
   } as ConstructorParameters<typeof StreamableHTTPClientTransport>[1]);
-  const client = new Client({ name: 'dejafixed', version: '0.1.0' });
+  const client = new Client({ name: 'stackminder', version: '0.1.0' });
   await client.connect(transport);
   return client;
 }

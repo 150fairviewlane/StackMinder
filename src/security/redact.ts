@@ -55,7 +55,7 @@ const PATTERNS: Pattern[] = [
   { label: 'npm token', re: /\bnpm_[A-Za-z0-9]{30,}/g },
   { label: 'Shopify token', re: /\bshp(?:at|ss|ca|pa)_[a-fA-F0-9]{32}\b/g },
   { label: 'Clerk key', re: /\bsk_(?:live|test)_[A-Za-z0-9]{20,}/g },
-  { label: 'DejaFixed key', re: /\bdfx_[A-Za-z0-9_-]{20,}/g },
+  { label: 'StackMinder key', re: /\b(?:smk|dfx)_[A-Za-z0-9_-]{20,}/g },
   // Generic "sk-" keys (OpenAI legacy, DeepSeek, OpenRouter "sk-or-v1-...").
   { label: 'API key', re: /\bsk-[A-Za-z0-9_-]{20,}/g },
 

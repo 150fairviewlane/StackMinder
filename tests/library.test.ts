@@ -79,7 +79,7 @@ describe('library of common fixes', () => {
     const c = await connect();
     const r = textOf(await c.callTool({ name: 'find_similar_error', arguments: { error_message: 'new row violates row-level security policy for table "orders"', project: 'Shop' } }));
     expect(r).toMatch(/No match in the user's own memory/);
-    expect(r).toMatch(/DejaFixed library of common fixes/);
+    expect(r).toMatch(/StackMinder library of common fixes/);
     expect(r).toContain('lesson_id: lib:supabase-rls-insert');
 
     const done = textOf(await c.callTool({ name: 'mark_fix_outcome', arguments: { lesson_id: 'lib:supabase-rls-insert', worked: true, project: 'Shop' } }));

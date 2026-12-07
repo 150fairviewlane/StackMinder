@@ -11,7 +11,7 @@ export function shareCardPage(card: { code: string; stats: CardStats; display_na
   const s = card.stats;
   const who = card.display_name ? `${card.display_name}'s` : 'My';
   const title = `${who} AI coding agents didn't repeat ${s.stopped} bug${s.stopped === 1 ? '' : 's'} in ${monthLabel(s.month)}`;
-  const desc = `DejaFixed remembers how every bug was fixed, so AI coding agents (Replit, Lovable, Claude, Cursor...) never fix the same thing twice. ~${s.hours_saved} hours of debugging saved.`;
+  const desc = `StackMinder remembers how every bug was fixed, so AI coding agents (Replit, Lovable, Claude, Cursor...) never fix the same thing twice. ~${s.hours_saved} hours of debugging saved.`;
   const img = `${appUrl}/s/${card.code}.png`;
   const join = `${appUrl}/${card.referral_code ? `?ref=${encodeURIComponent(card.referral_code)}` : ''}`;
   return `<!doctype html>
@@ -35,7 +35,7 @@ export function shareCardPage(card: { code: string; stats: CardStats; display_na
   <img src="/s/${esc(card.code)}.png" alt="${esc(title)}" width="1200" height="675">
   <h1>${esc(title)}</h1>
   <p class="lead">${esc(desc)}</p>
-  <p><a class="btn primary" href="${esc(join)}">Try DejaFixed free</a> <a class="btn" href="/check">Free stack health check</a></p>
+  <p><a class="btn primary" href="${esc(join)}">Try StackMinder free</a> <a class="btn" href="/check">Free stack health check</a></p>
   <p class="tiny muted">Hours saved is an estimate (${MINUTES_PER_SAVE} minutes per repeat bug). This card shows only totals: no code, errors or projects.</p>
 </main>
 </body></html>`;

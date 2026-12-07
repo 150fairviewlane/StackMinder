@@ -101,7 +101,7 @@ export async function fetchLovableHistory(opts: {
 /**
  * Push mode for Lovable: put the project's rules and best lessons into Lovable
  * project knowledge. set_project_knowledge replaces everything, so the current
- * knowledge is read first and only DejaFixed's own block is replaced.
+ * knowledge is read first and only StackMinder's own block is replaced.
  * Lovable's limit is 10,000 characters.
  */
 export async function pushLovableKnowledge(client: Client, projectId: string, block: string): Promise<{ chars: number }> {
@@ -113,10 +113,10 @@ export async function pushLovableKnowledge(client: Client, projectId: string, bl
   const LIMIT = 10_000;
   let merged = mergeManagedBlock(text || null, block);
   if (merged.length > LIMIT) {
-    // Shrink DejaFixed's block (never the user's own text) until it fits.
+    // Shrink StackMinder's block (never the user's own text) until it fits.
     const own = (text || '').replace(new RegExp(`${START}[\\s\\S]*?${END}`), '').trim();
     const room = LIMIT - own.length - 4;
-    if (room < 200) throw new Error('Lovable knowledge is nearly full; there is no room for DejaFixed lessons.');
+    if (room < 200) throw new Error('Lovable knowledge is nearly full; there is no room for StackMinder lessons.');
     const lines = block.split('\n');
     while (lines.join('\n').length > room && lines.length > 4) lines.splice(lines.length - 2, 1);
     merged = mergeManagedBlock(text || null, lines.join('\n'));
@@ -127,7 +127,7 @@ export async function pushLovableKnowledge(client: Client, projectId: string, bl
 
 /**
  * The user's own Lovable project knowledge (their custom instructions), with
- * DejaFixed's managed block left out. Used to draft a playbook.
+ * StackMinder's managed block left out. Used to draft a playbook.
  */
 export async function readLovableKnowledge(client: Client, projectId: string): Promise<string> {
   const current = toolPayload(await client.callTool({ name: 'get_project_knowledge', arguments: { project_id: projectId } }));

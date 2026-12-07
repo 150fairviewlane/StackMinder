@@ -65,7 +65,7 @@ const MAX_FILE_BYTES = 150_000;
 const STRONG_KEYS = new Set([
   'private key', 'Anthropic key', 'OpenAI key', 'Stripe key', 'Stripe webhook secret', 'GitHub token', 'GitLab token', 'Slack token', 'Slack webhook',
   'AWS key', 'AWS secret', 'Google OAuth secret', 'Sentry token', 'Supabase token', 'Supabase key', 'Resend key', 'Vercel token', 'Twilio key',
-  'SendGrid key', 'Hugging Face token', 'Groq key', 'xAI key', 'npm token', 'Clerk key', 'DejaFixed key', 'Discord webhook', 'Mailgun key',
+  'SendGrid key', 'Hugging Face token', 'Groq key', 'xAI key', 'npm token', 'Clerk key', 'StackMinder key', 'Discord webhook', 'Mailgun key',
   'Replicate token', 'Shopify token', 'password',
 ]);
 const IGNORE_KEYS = new Set(['email', 'phone', 'card number']);
@@ -98,7 +98,7 @@ async function readRepo(repo: string, deps: HealthDeps): Promise<{ files: { path
     f(`https://api.github.com${path}`, {
       headers: {
         Accept: 'application/vnd.github+json',
-        'User-Agent': 'DejaFixed-HealthCheck',
+        'User-Agent': 'StackMinder-HealthCheck',
         ...(deps.githubToken ? { Authorization: `Bearer ${deps.githubToken}` } : {}),
       },
     });

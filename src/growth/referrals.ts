@@ -3,7 +3,7 @@
 // - Everyone has a referral code; links look like APP_URL/?ref=CODE.
 // - A new account (less than 14 days old) can claim one code, not its own.
 // - The reward is given when the friend becomes active: they connected an AI
-//   tool and DejaFixed answered at least one memory check. Signing up alone
+//   tool and StackMinder answered at least one memory check. Signing up alone
 //   earns nothing, so fake accounts are pointless.
 // - Reward: one month free. With a Stripe subscription, a credit worth one
 //   month of their plan goes on their Stripe balance (Stripe uses it on the
@@ -93,7 +93,7 @@ export async function welcomeTrialEnd(db: Db, userId: string): Promise<number | 
   return end - Date.now() / 1000 >= 49 * 3600 ? end : null;
 }
 
-/** A friend counts once they have used DejaFixed for real. */
+/** A friend counts once they have used StackMinder for real. */
 const ACTIVE_SQL = `exists (select 1 from api_keys k where k.user_id = r.referred_id and k.last_used_at is not null)
   and exists (select 1 from check_events e where e.user_id = r.referred_id)`;
 
@@ -110,7 +110,7 @@ async function giveMonth(db: Db, stripe: Stripe | null, referrerId: string): Pro
     await stripe.customers.createBalanceTransaction(sub.stripe_customer_id, {
       amount: -monthValue(sub.price_key),
       currency: 'usd',
-      description: 'DejaFixed: one free month for inviting a friend',
+      description: 'StackMinder: one free month for inviting a friend',
     });
     return 'stripe_credit';
   }

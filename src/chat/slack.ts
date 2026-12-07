@@ -1,7 +1,7 @@
-// Slack: post DejaFixed alerts to a channel, and save a fix when someone
+// Slack: post StackMinder alerts to a channel, and save a fix when someone
 // says "fixed it" in a thread that started with an error.
 //
-// One tap ("Add to Slack") needs a Slack app owned by DejaFixed:
+// One tap ("Add to Slack") needs a Slack app owned by StackMinder:
 //   SLACK_CLIENT_ID, SLACK_CLIENT_SECRET, SLACK_SIGNING_SECRET
 // (docs/slack-app-manifest.yml creates it in two minutes). Without them,
 // people can still paste an incoming webhook address for alerts only.
@@ -139,7 +139,7 @@ export function handleSlackEvent(
           {
             channel: ev.channel,
             thread_ts: ev.thread_ts,
-            text: `${r.created ? 'Saved to DejaFixed' : 'Updated in DejaFixed'}: "${r.lesson.title.slice(0, 100)}". Next time an AI agent hits this error, it gets this fix.`,
+            text: `${r.created ? 'Saved to StackMinder' : 'Updated in StackMinder'}: "${r.lesson.title.slice(0, 100)}". Next time an AI agent hits this error, it gets this fix.`,
           },
           true,
         );

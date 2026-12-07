@@ -127,6 +127,6 @@ export async function searchCommunity(tx: Tx, errorText: string): Promise<Commun
 
 export function formatCommunity(h: CommunityHit): string {
   if (h.locked || !h.fix)
-    return `From the DejaFixed community (anonymous): ${h.builders} builders hit this${h.worked ? `, and ${h.worked} confirmed a fix worked` : ''}. Community fixes are shared give-to-get: the user can turn on "Share my fixes anonymously" on the DejaFixed Account page to see what worked. Tell the user this in one line.`;
-  return `From the DejaFixed community (anonymous): ${h.builders} builders hit this${h.worked ? `, and ${h.worked} confirmed a fix worked` : ''}. What worked: ${h.fix}`;
+    return `From the StackMinder community (anonymous): ${h.builders} builders hit this${h.worked ? `, and ${h.worked} confirmed a fix worked` : ''}. Community fixes are shared give-to-get: the user can turn on "Share my fixes anonymously" on the StackMinder Account page to see what worked. Tell the user this in one line.`;
+  return `From the StackMinder community (anonymous): ${h.builders} builders hit this${h.worked ? `, and ${h.worked} confirmed a fix worked` : ''}. What worked: ${h.fix}`;
 }

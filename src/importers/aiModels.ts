@@ -1,5 +1,5 @@
 // AI provider check (OpenAI and Anthropic). Most AI errors happen inside the
-// person's own app, so DejaFixed cannot read them from the provider. What it
+// person's own app, so StackMinder cannot read them from the provider. What it
 // can do cheaply and reliably:
 //
 //  1. Key check: list the models the key can use (free, no tokens spent).
@@ -68,7 +68,7 @@ async function checkKey(
       ref: `ai:${provider}:key:${res.status}:${code}`,
       title,
       errorText: `${name} API error ${res.status} ${code}: ${message}`,
-      body: `DejaFixed checked your ${name} key and it failed. Your app's AI features will fail the same way until this is fixed.`,
+      body: `StackMinder checked your ${name} key and it failed. Your app's AI features will fail the same way until this is fixed.`,
       occurredAt: now.toISOString(),
       url: provider === 'openai' ? 'https://platform.openai.com/settings/organization/billing' : 'https://platform.claude.com/settings/billing',
     },

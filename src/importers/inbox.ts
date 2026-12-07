@@ -1,7 +1,7 @@
 // Alert inbox: every project gets its own email address. Users forward (or
 // set up an auto-forward rule for) failure emails from any service: Vercel,
 // Netlify, Render, Railway, Supabase, GitHub, Stripe, uptime monitors...
-// DejaFixed reads the error out of the email and handles it like any other
+// StackMinder reads the error out of the email and handles it like any other
 // live error (known fix alert, library suggestion, or open problem).
 //
 // The address is <token>@INBOUND_EMAIL_DOMAIN. Emails arrive from an inbound

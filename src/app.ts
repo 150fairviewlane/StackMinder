@@ -65,7 +65,7 @@ export function createApp(deps: AppDeps): Express {
   app.use(securityHeaders());
 
   app.get('/health', (_req, res) => {
-    res.json({ ok: true, service: 'dejafixed' });
+    res.json({ ok: true, service: 'stackminder' });
   });
 
   // One-tap sign-in for AI tools (OAuth 2.1 for the MCP endpoint).
@@ -153,7 +153,7 @@ export function createApp(deps: AppDeps): Express {
     if (out.later && !req.headers['x-slack-retry-num']) out.later().catch((err) => console.warn('[slack] could not save a fix:', err.message));
   });
 
-  // Discord interactions: the "Save fix to DejaFixed" message command.
+  // Discord interactions: the "Save fix to StackMinder" message command.
   app.post('/webhooks/discord/interactions', limitBy(limiter, 'webhook-ip', { max: 600 }, ip), express.raw({ type: '*/*', limit: '1mb' }), async (req, res) => {
     const key = process.env.DISCORD_PUBLIC_KEY?.trim();
     const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
@@ -228,7 +228,7 @@ export function createApp(deps: AppDeps): Express {
   app.use('/unsubscribe', limitBy(limiter, 'public-ip', LIMITS.publicPerIp, ip));
   mountUnsubscribe(app, deps.db);
 
-  // Lovable sends the browser back here after the user approves DejaFixed.
+  // Lovable sends the browser back here after the user approves StackMinder.
   app.get('/oauth/lovable/callback', limitBy(limiter, 'public-ip', LIMITS.publicPerIp, ip), async (req, res) => {
     const code = typeof req.query.code === 'string' ? req.query.code : '';
     const state = typeof req.query.state === 'string' ? req.query.state : '';

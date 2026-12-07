@@ -1,4 +1,4 @@
-// DejaFixed's built-in library: the most common errors AI builders hit on
+// StackMinder's built-in library: the most common errors AI builders hit on
 // Replit, Lovable, Vercel, Supabase, Stripe and friends, with the fix that
 // usually works. It gives a brand-new account useful answers on day one,
 // before its own memory has anything in it.
@@ -287,7 +287,7 @@ const ROWS: Row[] = [
   ['anthropic-credit-low', 'Anthropic: credit balance too low', 'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing',
     'Add credits in the Claude Console (Settings > Billing) and turn on auto-reload so the app does not stop again. Catch this error and show users a friendly message.', ['anthropic', 'ai', 'billing']],
   ['ai-model-retired', 'AI model retired', 'model was retired; requests fail with model not found (404) not_found_error',
-    'Change the model name to the provider\'s recommended replacement (DejaFixed lists it), keep the name in one config value or env var, and test the new model before deploying.', ['ai', 'openai', 'anthropic', 'models']],
+    'Change the model name to the provider\'s recommended replacement (StackMinder lists it), keep the name in one config value or env var, and test the new model before deploying.', ['ai', 'openai', 'anthropic', 'models']],
   ['openai-billing-hard-limit', 'OpenAI billing limit reached', 'OpenAI billing_hard_limit_reached / insufficient_quota You exceeded your current quota',
     'Add a payment method or credits at platform.openai.com > Billing, or raise the project budget. Handle 429 insufficient_quota separately from rate limits: retrying will not help.', ['openai', 'ai', 'billing']],
   ['firestore-index-required', 'Firestore query needs an index', 'FAILED_PRECONDITION: The query requires an index. You can create it here',

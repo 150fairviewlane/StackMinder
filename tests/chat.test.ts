@@ -87,7 +87,7 @@ describe('Slack and Discord through the app', () => {
       return Response.json({ ok: true, access_token: 'xoxb-test', team: { id: 'T1', name: 'Dave Co' }, incoming_webhook: { channel: '#alerts', channel_id: 'C1', url: 'https://hooks.slack.com/services/T1/B1/abc' } });
     }
     if (url.includes('/oauth2/token')) {
-      return Response.json({ access_token: 'x', webhook: { url: 'https://discord.com/api/webhooks/9/tok', guild_id: 'G1', channel_id: 'C9', name: 'DejaFixed' }, guild: { id: 'G1', name: 'Builders' } });
+      return Response.json({ access_token: 'x', webhook: { url: 'https://discord.com/api/webhooks/9/tok', guild_id: 'G1', channel_id: 'C9', name: 'StackMinder' }, guild: { id: 'G1', name: 'Builders' } });
     }
     if (url.includes('conversations.replies')) {
       return Response.json({
@@ -157,10 +157,10 @@ describe('Slack and Discord through the app', () => {
     ]);
     const confirm = posted.find((x) => x.url.endsWith('/chat.postMessage'))!;
     expect(confirm.body).toMatchObject({ channel: 'C1', thread_ts: '1.0' });
-    expect(confirm.body.text).toMatch(/^Saved to DejaFixed/);
+    expect(confirm.body.text).toMatch(/^Saved to StackMinder/);
   });
 
-  it('Discord: paste a webhook or one tap, and "Save fix to DejaFixed" saves from a reply', async () => {
+  it('Discord: paste a webhook or one tap, and "Save fix to StackMinder" saves from a reply', async () => {
     expect((await request(app).put('/api/chat/discord').set(as('dave')).send({ webhook_url: 'https://evil.example/x' })).status).toBe(400);
     const { url } = (await request(app).post('/api/chat/discord/connect').set(as('dave')).send({}).expect(200)).body;
     const state = new URL(url).searchParams.get('state')!;
@@ -178,7 +178,7 @@ describe('Slack and Discord through the app', () => {
         guild_id: guild,
         channel_id: 'C9',
         data: {
-          name: 'Save fix to DejaFixed',
+          name: 'Save fix to StackMinder',
           type: 3,
           target_id: 'M2',
           resolved: {
@@ -194,7 +194,7 @@ describe('Slack and Discord through the app', () => {
       });
     const out = (await request(app).post('/webhooks/discord/interactions').set(cmd('G1').headers).send(cmd('G1').raw).expect(200)).body;
     expect(out).toMatchObject({ type: 4, data: { flags: 64 } });
-    expect(out.data.content).toMatch(/^Saved to DejaFixed/);
+    expect(out.data.content).toMatch(/^Saved to StackMinder/);
     const l = (await db.query(`select problem, fix, source from lessons where user_id = $1`, [u])).rows[0];
     expect(l).toMatchObject({ source: 'discord', problem: expect.stringContaining('AuthApiError: redirect_to is not allowed') });
     expect(l.fix).toMatch(/Supabase redirect URLs/);

@@ -56,7 +56,7 @@ describe('end to end: sign up, connect two tools, share memory', () => {
     expect(JSON.stringify(setup.body)).toContain('get_project_context');
     const replitKey = (await api().post('/api/keys').set(dave.auth).send({ label: 'Replit' }).expect(200)).body;
     const claudeKey = (await api().post('/api/keys').set(dave.auth).send({ label: 'Claude' }).expect(200)).body;
-    expect(replitKey.key).toMatch(/^dfx_/);
+    expect(replitKey.key).toMatch(/^smk_/);
     expect(claudeKey.mcp_url_with_key).toMatch(new RegExp(`/mcp/${claudeKey.key}$`));
     // Free plan: 2 tools. A third key asks to upgrade.
     const third = await api().post('/api/keys').set(dave.auth).send({ label: 'Cursor' });

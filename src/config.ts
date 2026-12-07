@@ -40,7 +40,7 @@ export const config = {
   get supabaseAnonKey() {
     return env('SUPABASE_ANON_KEY');
   },
-  /** Public address of the app, e.g. https://dejafixed.replit.app */
+  /** Public address of the app, e.g. https://stackminder.replit.app */
   get appUrl() {
     return (env('APP_URL') ?? `http://localhost:${this.port}`).replace(/\/$/, '');
   },
@@ -70,7 +70,7 @@ export const config = {
     return env('RESEND_API_KEY');
   },
   get digestFrom() {
-    return env('DIGEST_FROM_EMAIL') ?? 'DejaFixed <digest@dejafixed.com>';
+    return env('DIGEST_FROM_EMAIL') ?? 'StackMinder <digest@stackminder.app>';
   },
   /** How far back importers look, in days (brief: 60 to 90). */
   get importWindowDays() {

@@ -39,7 +39,7 @@ function openCors(req: Request, res: Response, next: NextFunction) {
 
 function oauthJsonError(res: Response, err: unknown) {
   if (err instanceof OAuthError) {
-    if (err.status === 401) res.set('WWW-Authenticate', 'Basic realm="dejafixed"');
+    if (err.status === 401) res.set('WWW-Authenticate', 'Basic realm="stackminder"');
     res.status(err.status).set('Cache-Control', 'no-store').json(err.toJSON());
     return;
   }
@@ -53,7 +53,7 @@ function errorPage(res: Response, message: string) {
     .status(400)
     .type('html')
     .send(
-      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>DejaFixed</title><link rel="stylesheet" href="/app.css"></head><body><main class="main"><div class="signin stack"><h1>Could not connect</h1><p>${esc(message)}</p><p class="small muted">Nothing was shared. You can close this page.</p></div></main></body></html>`,
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>StackMinder</title><link rel="stylesheet" href="/app.css"></head><body><main class="main"><div class="signin stack"><h1>Could not connect</h1><p>${esc(message)}</p><p class="small muted">Nothing was shared. You can close this page.</p></div></main></body></html>`,
     );
 }
 

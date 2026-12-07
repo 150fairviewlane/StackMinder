@@ -31,7 +31,7 @@ function valid(userId: unknown, sig: unknown): userId is string {
 }
 
 const page = (body: string) =>
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>DejaFixed</title><link rel="stylesheet" href="/app.css"></head><body><main class="main"><div class="card stack" style="max-width:520px;margin:40px auto">${body}</div></main></body></html>`;
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>StackMinder</title><link rel="stylesheet" href="/app.css"></head><body><main class="main"><div class="card stack" style="max-width:520px;margin:40px auto">${body}</div></main></body></html>`;
 
 export function mountUnsubscribe(app: Express, db: Db) {
   // Opening the link only shows a button, so email scanners that follow

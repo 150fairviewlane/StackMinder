@@ -1,7 +1,7 @@
 import { createPool, type Db } from '../../src/db.js';
 
 export const TEST_DATABASE_URL =
-  process.env.TEST_DATABASE_URL ?? 'postgresql://postgres@localhost:5432/dejafixed_test';
+  process.env.TEST_DATABASE_URL ?? 'postgresql://postgres@localhost:5432/stackminder_test';
 
 let pool: Db | undefined;
 

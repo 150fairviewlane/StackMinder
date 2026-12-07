@@ -1,4 +1,4 @@
-// Shareable "Saves" card: a month of DejaFixed in one picture, sized for
+// Shareable "Saves" card: a month of StackMinder in one picture, sized for
 // X and LinkedIn (1200x675) or square for Reddit and Instagram (1080x1080),
 // with the person's invite link printed on it.
 //
@@ -98,7 +98,7 @@ export function cardSvg(stats: CardStats, opts: { size: CardSize; name?: string 
   <g font-family="Inter" fill="#ffffff">
     <circle cx="${pad + 18}" cy="${pad + 6}" r="18" fill="none" stroke="#c4b5fd" stroke-width="4"/>
     <path d="M${pad + 18} ${pad - 4} v11 l8 5" stroke="#c4b5fd" stroke-width="4" fill="none" stroke-linecap="round"/>
-    <text x="${pad + 48}" y="${pad + 16}" font-size="30" font-weight="700">DejaFixed</text>
+    <text x="${pad + 48}" y="${pad + 16}" font-size="30" font-weight="700">StackMinder</text>
     <text x="${w - pad}" y="${pad + 16}" font-size="26" font-weight="600" fill="#c4b5fd" text-anchor="end">${esc(monthLabel(stats.month))}</text>
     <text x="${pad}" y="${sq ? 250 : 190}" font-size="${sq ? 40 : 36}" font-weight="600" fill="#ddd6fe">${who} AI coding agents didn't repeat</text>
     <text x="${pad}" y="${sq ? 440 : 345}" font-size="${sq ? 210 : 170}" font-weight="800" fill="url(#hl)">${big}</text>

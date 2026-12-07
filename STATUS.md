@@ -1,10 +1,10 @@
-# DejaFixed: build status
+# StackMinder: build status
 
-**Updated:** December 7, 2026: growth features (Stack Health Check, Saves cards, invites, community fix library, see "Run 6") and your three decisions on them (see "Run 7").
+**Updated:** December 7, 2026: renamed to **StackMinder** (see "Run 8"), after the growth features ("Run 6") and your growth decisions ("Run 7").
 **Earlier:** December 7 (Clerk, Resend, OpenAI/Anthropic, Firebase, Cloudflare, Slack, Discord), December 6 (pre-launch fixes and first live sources; coding playbook), December 5 (Phase 1 and hardening).
-**Result:** Phase 1 is built and hardened, three Phase 2 features are built, DejaFixed is a coding playbook as well as a bug memory, and the pre-launch gaps from the product audit are closed in code. **210 automated tests** pass against a real Postgres database (with pgvector), and **50 browser checks** pass in headless Chrome at iPad and phone sizes. Nothing has been pushed to GitHub or deployed yet.
+**Result:** Phase 1 is built and hardened, three Phase 2 features are built, StackMinder is a coding playbook as well as a bug memory, and the pre-launch gaps from the product audit are closed in code. **212 automated tests** pass against a real Postgres database (with pgvector), and **50 browser checks** pass in headless Chrome at iPad and phone sizes. Nothing has been pushed to GitHub or deployed yet.
 
-Where the code is: the attached `dejafixed.zip` (also in the project files folder `dejafixed/`). It includes the full git history (38 commits). Every judgment call is in `DECISIONS.md`.
+Where the code is: the attached `stackminder.zip` (also in the project files folder `stackminder/`). It includes the full git history (39 commits). Every judgment call is in `DECISIONS.md`.
 
 ## What's done and how it was tested
 
@@ -19,7 +19,7 @@ Where the code is: the attached `dejafixed.zip` (also in the project files folde
 | 5 | Dashboard (iPad-friendly) | API tests plus browser checks (below) |
 | 6 | Alerts engine + weekly digest | 10 tests: all 5 alert kinds, no repeat alerts, one email per week |
 | 7 | Context pack | 3 tests |
-| 8 | Push mode via GitHub pull request | 5 tests; only DejaFixed's own block in the file is changed |
+| 8 | Push mode via GitHub pull request | 5 tests; only StackMinder's own block in the file is changed |
 | 9 | Lovable importer (+ push to Lovable knowledge) | 6 tests with a simulated Lovable MCP server, including OAuth |
 | 10 | Sentry importer | 3 tests; production errors with a known fix raise an alert |
 | 11 | Stripe Checkout | 6 tests: real webhook signature checks, simulated Stripe API |
@@ -47,7 +47,7 @@ Where the code is: the attached `dejafixed.zip` (also in the project files folde
 | Piece | What it means for you | Tested how |
 |-------|-----------------------|-----------|
 | Playbook sections | Rules now have sections: stack, folder layout, naming, look and feel, integrations, how to work, testing, guardrails. Global or per project. | Tests on real Postgres |
-| Agents check before building | New `check_playbook` tool: agents call it before a new feature, page, integration or project and get the matching rules plus past lessons. Agent instructions now describe DejaFixed as "coding playbook and memory". | MCP tests with a real client |
+| Agents check before building | New `check_playbook` tool: agents call it before a new feature, page, integration or project and get the matching rules plus past lessons. Agent instructions now describe StackMinder as "coding playbook and memory". | MCP tests with a real client |
 | Self-growing playbook | When you correct an agent, it asks to save the correction with `save_rule`. | MCP tests |
 | Making it visible | Agents tell you in one line when they follow a playbook rule or a remembered fix, and report which rules they used (`report_playbook_use`). The dashboard shows "followed 14 times". | MCP and browser tests |
 | Starter playbooks | 5 ready-made playbooks, one tap each, removable. | API and browser tests |
@@ -84,8 +84,8 @@ Live errors only link to a remembered fix on a strong match; anything new is sav
 | OpenAI and Anthropic | Key works and has credit (no tokens used). Finds retired or soon-retired model names in your GitHub code, with the official replacement, 60 days ahead. Flags model names your key can't use. | Simulated APIs and repo; retirement list from both providers' pages (Dec 6) |
 | Firebase | Errors from Cloud Functions, Firestore, Auth and Hosting logs. | Simulated Google sign-in (real signed key) and Cloud Logging |
 | Cloudflare | Worker errors, failed Pages builds, nameservers not switched, SSL "Flexible" (too many redirects), certificates not active. | Simulated Cloudflare API |
-| Slack | Alerts posted to a channel. When someone says "fixed it" in a thread that started with an error, the fix is saved and DejaFixed confirms in the thread. | Signed Slack events, simulated Slack API |
-| Discord | Alerts posted to a channel. "Save fix to DejaFixed" on any message saves the fix (Discord can't be watched message by message on Autoscale). | Signed Discord interactions (real Ed25519) |
+| Slack | Alerts posted to a channel. When someone says "fixed it" in a thread that started with an error, the fix is saved and StackMinder confirms in the thread. | Signed Slack events, simulated Slack API |
+| Discord | Alerts posted to a channel. "Save fix to StackMinder" on any message saves the fix (Discord can't be watched message by message on Autoscale). | Signed Discord interactions (real Ed25519) |
 | Library | 21 more fixes for these services (132 in total). | Matching tests |
 
 Slack and Discord alerts work today by pasting a channel webhook address. One-tap "Add to Slack/Discord" and saving fixes from chat need the two apps you create (below).
@@ -94,7 +94,7 @@ Slack and Discord alerts work today by pasting a channel webhook address. One-ta
 
 | Piece | What it means for you | Tested how |
 |-------|-----------------------|-----------|
-| Free Stack Health Check | Anyone can paste a public GitHub repo (plus optional domain and Supabase public key) at /check, no sign-up, and get an A to F report card in under a minute: exposed keys, retired AI models, unsafe database settings, broken email setup. A "Try DejaFixed free" button at the end. Nothing stored, secrets never shown. | Simulated repo with 12 planted problems; secrets never in the output; rate limit |
+| Free Stack Health Check | Anyone can paste a public GitHub repo (plus optional domain and Supabase public key) at /check, no sign-up, and get an A to F report card in under a minute: exposed keys, retired AI models, unsafe database settings, broken email setup. A "Try StackMinder free" button at the end. Nothing stored, secrets never shown. | Simulated repo with 12 planted problems; secrets never in the output; rate limit |
 | Saves card | Overview > "Make my Saves card": an image of the month for X/LinkedIn (wide) and Reddit (square) with your invite link, a public page with a big link preview, and Post on X / LinkedIn / Reddit buttons. Only totals and a first name are shown. | Image rendering, public page, no project names leak |
 | Invites | Account > "Invite friends". One free month per friend who joins and connects an AI tool: a Stripe credit if you pay, 30 days of Builder if not. Up to 12 a year. | Claim rules, reward only after activity, Stripe credit amount, yearly cap |
 | Community fix library | Opt-in on Account. Fixes are scrubbed and shown to others only once 3 different builders hit the same error ("3 builders hit this, 1 confirmed a fix worked"). Agents get them after your own memory and the built-in library. | Scrubbing, the 3-builder rule, opt-out removes, table unreadable |
@@ -109,6 +109,14 @@ Slack and Discord alerts work today by pasting a channel webhook address. One-ta
 | Hours saved per repeat bug | Now **30 minutes** (was 15). Research: fixing a fresh software failure averages about 13 hours (Undo and Cambridge Judge Business School survey), and developers spend about 17 hours a week on debugging and maintenance (Stripe Developer Coefficient). A repeat bug is already solved once, so we only count the re-diagnosis: 30 minutes is under 4% of that, conservative and defensible. Still labelled "est.", adjustable. Sources in DECISIONS.md. | Card numbers |
 | Invited friends get something | The friend's **first month of Builder is free** from the moment they accept. If they buy a paid plan during it, billing starts when the free month ends. One per person. | Welcome month given, plan is Builder, no trial after a past subscription |
 | Give-to-get community | **Only people who share their fixes can see community fixes.** Others see "N builders hit this" and a nudge to turn on sharing. Enforced in the database. | Sharer sees the fix, non-sharer gets counts only |
+
+### Run 8: renamed to StackMinder (Dec 7)
+
+Everything now says **StackMinder**: the dashboard, sign-in page ("Never fix the same bug twice"), Setup instructions, the MCP server name and what agents announce ("Following your StackMinder playbook"), emails and digests, Saves cards, the free Health Check, privacy and terms, README and docs. The default addresses use **stackminder.app** (the alert inbox becomes `fix-…@in.stackminder.app`), and the package, test database and GitHub branch names use `stackminder`.
+
+Nothing breaks for anything made under the old name: tool keys that start with `dfx_` still work (new keys start with `smk_`), and rule files in GitHub repos that carry the old DejaFixed markers are updated in place, not duplicated. No database changes were needed. Tested: 212 tests (new ones for old keys, old markers and redacting both key styles) and 50 browser checks.
+
+**Still says DejaFixed:** the landing page and the marketing sheet made earlier in the project chat. Those are separate from this code and need their own update.
 
 ## Needs a live check (could not be tested for real from here)
 
@@ -129,7 +137,7 @@ These were built from each service's official docs and tested with simulated res
 
 New from run 4:
 
-13. **One-tap sign-in with each tool:** Claude, ChatGPT, Replit, Lovable, Grok Build, Claude Code, Codex. Confirm each opens the DejaFixed page, Allow works, and the tool keeps working after an hour (token refresh). Add `https://YOUR-APP/oauth/authorize**` to Supabase redirect URLs first.
+13. **One-tap sign-in with each tool:** Claude, ChatGPT, Replit, Lovable, Grok Build, Claude Code, Codex. Confirm each opens the StackMinder page, Allow works, and the tool keeps working after an hour (token refresh). Add `https://YOUR-APP/oauth/authorize**` to Supabase redirect URLs first.
 14. **Supabase logs:** one import with a real access token; confirm the log column and source names match (the endpoint changed in September 2026).
 15. **Vercel:** one import with a real token; confirm the shape of build error events.
 16. **Stripe:** create a restricted key (read: Events, Webhook Endpoints, PaymentIntents) and run one check in test mode.
@@ -145,7 +153,7 @@ New from run 5:
 23. **Firebase:** a real service account with Logs Viewer; confirm Cloud Functions errors appear.
 24. **Cloudflare:** a real token; confirm the Workers Observability response and permission names.
 25. **Slack app** from `docs/slack-app-manifest.yml`: Add to Slack, test message, invite the bot, say "fixed it" in an error thread.
-26. **Discord app:** Add to Discord, `npm run discord:register`, use "Save fix to DejaFixed" on a reply.
+26. **Discord app:** Add to Discord, `npm run discord:register`, use "Save fix to StackMinder" on a reply.
 
 New from run 6:
 
@@ -155,12 +163,14 @@ New from run 6:
 
 ## Things only you can do
 
-- Create the GitHub repo and ask me to push.
+- Create the GitHub repo (suggested name: `150fairviewlane/stackminder`) and ask me to push.
+- Buy `stackminder.app`, set `APP_URL` to it, and use `in.stackminder.app` for the alert inbox (`INBOUND_EMAIL_DOMAIN`).
+- Ask for the landing page and marketing sheet to be updated to StackMinder.
 - Deploy (README steps 1 to 7) and run the live checks above.
 - Have a lawyer review `/privacy` and `/terms` and fill in the [bracketed] company details.
-- Pick an inbound email provider (Resend recommended), add the MX record for e.g. `inbox.dejafixed.com`, and set `INBOUND_EMAIL_DOMAIN`, `INBOUND_WEBHOOK_SECRET`, `RESEND_INBOUND_SIGNING_SECRET`.
+- Pick an inbound email provider (Resend recommended), add the MX record for e.g. `inbox.stackminder.app`, and set `INBOUND_EMAIL_DOMAIN`, `INBOUND_WEBHOOK_SECRET`, `RESEND_INBOUND_SIGNING_SECRET`.
 - Set `SUPABASE_SERVICE_ROLE_KEY` in Replit Secrets (for account deletion).
-- No OAuth apps need registering for AI tools: they register themselves with DejaFixed.
+- No OAuth apps need registering for AI tools: they register themselves with StackMinder.
 - Create the Slack app (paste `docs/slack-app-manifest.yml`, about 2 minutes) and the Discord application (README "Slack and Discord"), and add their 6 secrets. Until then, Slack and Discord work for alerts by pasting a webhook address.
 - Optional: set `HEALTHCHECK_GITHUB_TOKEN` so the free check isn't limited to GitHub's 60 anonymous requests an hour (about 30 checks an hour without it).
 - Have the lawyer also review the new community, Saves card, invite and health check sections of the privacy policy and terms.
@@ -168,13 +178,13 @@ New from run 6:
 
 ## What's left / suggested next
 
-- Push the code to `150fairviewlane/dejafixed` (waiting for you to create the repo).
+- Push the code to `150fairviewlane/stackminder` (waiting for you to create the repo).
 - Do the live checks above, in the order of the README.
-- Pre-launch checks from the brief: dejafix.com registration date, USPTO trademark search, buy dejafixed.com.
+- Pre-launch checks from the brief: USPTO trademark search for StackMinder, buy stackminder.app (and stackminder.com later if wanted).
 - Ideas not built yet: Netlify/Render/Railway, PostHog, an uptime monitor, user bug reports (Crisp, Intercom, Tally), Lovable Cloud logs, Firebase Crashlytics; a Claude Code plugin with hooks; Copilot instructions; GitHub sign-in instead of pasted tokens; rate limits shared across instances (today they are per instance, fine for one Replit deployment); smarter "outdated lesson" detection; a team activity feed.
 
 ## How to resume or re-run the tests
 
-Copy the project, run `npm install`, start a local Postgres 16 with pgvector, then `npm test`. Tests create their own database `dejafixed_test`. `npm run test:browser` needs Chrome.
+Copy the project, run `npm install`, start a local Postgres 16 with pgvector, then `npm test`. Tests create their own database `stackminder_test`. `npm run test:browser` needs Chrome.
 
 Resume rule for unattended runs: everything in this file is Done. Same rules as before: test offline, mark live checks, never push without asking.

@@ -1,8 +1,8 @@
 {
-  "name": "dejafixed",
+  "name": "stackminder",
   "version": "0.1.0",
   "private": true,
-  "description": "DejaFixed: one shared memory for AI builders across every tool, served over MCP.",
+  "description": "StackMinder: one shared memory for AI builders across every tool, served over MCP.",
   "type": "module",
   "engines": {
     "node": ">=20"

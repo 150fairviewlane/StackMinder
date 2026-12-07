@@ -1,5 +1,5 @@
-// Discord: post DejaFixed alerts to a channel, and save a fix from any
-// message with the "Save fix to DejaFixed" message command (right-click or
+// Discord: post StackMinder alerts to a channel, and save a fix from any
+// message with the "Save fix to StackMinder" message command (right-click or
 // long-press a message > Apps).
 //
 // Why a command instead of watching every message: reading all messages
@@ -8,7 +8,7 @@
 // HTTPS, which fits Autoscale hosting, and Discord includes the chosen
 // message's text without the privileged intent.
 //
-// One tap ("Add to Discord") needs a Discord application owned by DejaFixed:
+// One tap ("Add to Discord") needs a Discord application owned by StackMinder:
 //   DISCORD_CLIENT_ID (application id), DISCORD_CLIENT_SECRET, DISCORD_PUBLIC_KEY,
 //   DISCORD_BOT_TOKEN (only for `npm run discord:register`, which creates the command).
 // Without them, people can still paste a channel webhook address for alerts.
@@ -30,7 +30,7 @@ import { saveLesson } from '../core/memory.js';
 import { chatConnectionsForWorkspace, saveChatConnection } from './connections.js';
 import { lessonFromThread, looksLikeError, type ChatMessage } from './fixDetect.js';
 
-export const DISCORD_COMMAND_NAME = 'Save fix to DejaFixed';
+export const DISCORD_COMMAND_NAME = 'Save fix to StackMinder';
 export const discordApiBase = () => (process.env.DISCORD_API_URL || 'https://discord.com/api/v10').replace(/\/$/, '');
 
 export function discordConfigured(): boolean {
@@ -94,7 +94,7 @@ export async function handleDiscordInteraction(db: Db, body: any): Promise<unkno
   if (body?.type !== 2 || body?.data?.name !== DISCORD_COMMAND_NAME) return reply('Unknown command.');
   const guild = String(body.guild_id ?? '');
   const conns = guild ? (await chatConnectionsForWorkspace(db, 'discord', guild)).filter((c) => c.save_fixes) : [];
-  if (!conns.length) return reply('This server is not connected to DejaFixed yet. Connect it on the DejaFixed Integrations page.');
+  if (!conns.length) return reply('This server is not connected to StackMinder yet. Connect it on the StackMinder Integrations page.');
   const target = body.data?.resolved?.messages?.[body.data?.target_id];
   if (!target?.content) return reply('That message has no text to save.');
   // The error can be in the chosen message, or in the message it replied to.
@@ -124,7 +124,7 @@ export async function handleDiscordInteraction(db: Db, body: any): Promise<unkno
     );
     title = r.lesson.title;
   }
-  return reply(`Saved to DejaFixed: "${title.slice(0, 100)}". Next time an AI agent hits this error, it gets this fix.`);
+  return reply(`Saved to StackMinder: "${title.slice(0, 100)}". Next time an AI agent hits this error, it gets this fix.`);
 }
 
 /** The message command, for `npm run discord:register`. */
@@ -135,7 +135,7 @@ export async function postDiscordWebhook(url: string, payload: { title: string; 
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      username: 'DejaFixed',
+      username: 'StackMinder',
       allowed_mentions: { parse: [] },
       embeds: [{ title: payload.title.slice(0, 250), description: payload.description.slice(0, 3800), url: payload.url, color: 0xe5484d }],
     }),

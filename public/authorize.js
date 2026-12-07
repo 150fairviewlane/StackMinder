@@ -55,7 +55,7 @@ function renderSignIn(note) {
   const send = h('button.btn.primary', { type: 'submit' }, 'Email me a sign-in code');
   show(h('div.signin.stack',
     h('h1', 'Sign in to connect'),
-    h('p.lead', note || 'Sign in to DejaFixed so your AI tool can use your playbook and memory.'),
+    h('p.lead', note || 'Sign in to StackMinder so your AI tool can use your playbook and memory.'),
     h('form.stack', { onsubmit: async (e) => {
       e.preventDefault();
       if (!supabase) return toast('Sign-in is not set up on this server yet.');
@@ -89,7 +89,7 @@ async function renderConsent() {
   } }, 'Allow');
   show(h('div.signin.stack',
     h('h1', `Connect ${info.client_name}?`),
-    h('p.lead', `${info.client_name} wants to use your DejaFixed playbook and memory.`),
+    h('p.lead', `${info.client_name} wants to use your StackMinder playbook and memory.`),
     h('div.card.soft.stack',
       h('b', 'It will be able to:'),
       h('ul', { style: 'margin:0;padding-left:20px' },

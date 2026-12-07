@@ -2,6 +2,11 @@ import crypto from 'node:crypto';
 import type { Db, Tx } from '../db.js';
 import { effectivePlan, limitsFor, PlanLimitError } from '../plans.js';
 
+/** New keys start with smk_. Keys made before the rename (dfx_, from the DejaFixed name) keep working. */
+export const KEY_PREFIX = 'smk_';
+export const LEGACY_KEY_PREFIXES = ['dfx_'];
+export const isStackMinderKey = (k: string) => k.startsWith(KEY_PREFIX) || LEGACY_KEY_PREFIXES.some((p) => k.startsWith(p));
+
 export interface KeyOwner {
   userId: string;
   keyId: string;
@@ -28,7 +33,7 @@ export async function createApiKey(tx: Tx, userId: string, label: string): Promi
   if (active >= limit) {
     throw new PlanLimitError(`Your plan connects up to ${limit} tools. Remove a key or upgrade to add more.`);
   }
-  const key = 'dfx_' + crypto.randomBytes(24).toString('base64url');
+  const key = KEY_PREFIX + crypto.randomBytes(24).toString('base64url');
   const r = await tx.query(
     `insert into api_keys (user_id, label, key_prefix, key_hash) values ($1, $2, $3, $4) returning id`,
     [userId, label.slice(0, 60), key.slice(0, 10), hashKey(key)],
@@ -38,7 +43,7 @@ export async function createApiKey(tx: Tx, userId: string, label: string): Promi
 
 /** Look up who owns a key. Server-side only (runs with server privileges). */
 export async function resolveApiKey(db: Db, key: string | undefined | null): Promise<KeyOwner | null> {
-  if (!key || !key.startsWith('dfx_') || key.length > 100) return null;
+  if (!key || !isStackMinderKey(key) || key.length > 100) return null;
   const r = await db.query(
     `update api_keys set last_used_at = now()
       where key_hash = $1 and revoked_at is null and (expires_at is null or expires_at > now())

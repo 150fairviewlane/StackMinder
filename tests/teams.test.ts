@@ -12,7 +12,7 @@ import { closeTestDb, createUser, resetDb, testDb } from './helpers/db.js';
 
 process.env.STRIPE_WEBHOOK_SECRET = 'whsec_test_secret';
 process.env.STRIPE_PRICE_TEAM_MONTHLY = 'price_team';
-process.env.APP_URL = 'https://dejafixed.example';
+process.env.APP_URL = 'https://stackminder.example';
 
 const db = testDb();
 const stripe = new Stripe('sk_test_fake_key_for_tests');
@@ -65,7 +65,7 @@ describe('team workspaces', () => {
     const team = (await request(app).post('/api/teams').set(as('olivia')).send({ name: 'Studio' })).body.team;
     await db.query(`update teams set plan = 'team', seats = 3, subscription_status = 'active' where id = $1`, [team.id]);
     const inv = (await request(app).post(`/api/teams/${team.id}/invites`).set(as('olivia')).send({ email: 'max@example.com' }).expect(200)).body;
-    expect(inv.url).toMatch(/^https:\/\/dejafixed\.example\/#\/join\?token=/);
+    expect(inv.url).toMatch(/^https:\/\/stackminder\.example\/#\/join\?token=/);
     expect(inv.emailed).toBe(false); // no email provider in tests: the link is shown instead
     const token = inv.url.split('token=')[1];
     expect((await request(app).post('/api/teams/join').set(as('eve')).send({ token })).status).toBe(403);
@@ -215,7 +215,7 @@ describe('team workspaces', () => {
 
   it('writes a clear invite email', () => {
     const e = inviteEmail('Studio <b>', 'olivia@example.com', 'https://x/#/join?token=abc');
-    expect(e.subject).toBe('olivia@example.com invited you to Studio <b> on DejaFixed');
+    expect(e.subject).toBe('olivia@example.com invited you to Studio <b> on StackMinder');
     expect(e.html).toContain('Studio &lt;b&gt;');
     expect(e.text).toContain('https://x/#/join?token=abc');
   });

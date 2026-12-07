@@ -134,7 +134,7 @@ const RULES: { rule: string; reason: string | null; project: string | null; cate
   { rule: 'Use Supabase for the database and sign-in. Do not add a second auth provider.', reason: null, project: null, category: 'stack', source: 'import', applied: 9 },
   { rule: 'Put API calls in src/services, one file per outside service.', reason: 'Easier to find and swap later.', project: null, category: 'structure', source: 'agent', tool: 'replit', applied: 6 },
   { rule: 'Name component files in PascalCase (for example UserCard.tsx).', reason: null, project: null, category: 'naming', source: 'import', applied: 5 },
-  { rule: 'Use Tailwind with the indigo brand color, rounded cards and large tap targets.', reason: 'Matches the DejaFixed look across apps.', project: null, category: 'ui', source: 'agent', tool: 'claude', applied: 11 },
+  { rule: 'Use Tailwind with the indigo brand color, rounded cards and large tap targets.', reason: 'Matches the StackMinder look across apps.', project: null, category: 'ui', source: 'agent', tool: 'claude', applied: 11 },
   { rule: 'Use Stripe Checkout (the hosted page), not a custom card form.', reason: null, project: null, category: 'integrations', source: 'starter', applied: 3 },
   { rule: 'Decide whether a payment succeeded from the Stripe webhook, not from the success page.', reason: 'People close the tab before the success page loads.', project: null, category: 'integrations', source: 'starter', applied: 2 },
   { rule: 'Keep the Stripe webhook route above express.json().', reason: 'Signature checks need the raw body.', project: 'Client Portal', category: 'integrations', applied: 2 },
@@ -168,7 +168,7 @@ export interface SeedSummary {
 export async function seedDemo(db: Db, userId = DEMO_USER_ID, now = new Date()): Promise<SeedSummary> {
   await withService(db, async (tx) => {
     await tx.query('delete from auth.users where id = $1', [userId]);
-    await tx.query(`insert into auth.users (id, email) values ($1, 'demo@dejafixed.com')`, [userId]);
+    await tx.query(`insert into auth.users (id, email) values ($1, 'demo@stackminder.app')`, [userId]);
     await tx.query(
       `update public.profiles set plan = 'builder', display_name = 'Demo builder', timezone = 'America/New_York' where id = $1`,
       [userId],
@@ -183,7 +183,7 @@ export async function seedDemo(db: Db, userId = DEMO_USER_ID, now = new Date()):
 
     for (const [slug, s] of Object.entries(SESSIONS)) {
       // Display-only key rows: the demo account cannot be reached over MCP.
-      const fake = `dfx_demo_${slug}_${crypto.randomBytes(8).toString('hex')}`;
+      const fake = `smk_demo_${slug}_${crypto.randomBytes(8).toString('hex')}`;
       await tx.query(
         `insert into api_keys (user_id, label, key_prefix, key_hash, last_used_at) values ($1, $2, $3, $4, $5)`,
         [userId, s.label, fake.slice(0, 12), hashKey(fake), new Date(now.getTime() - DAY)],
@@ -271,7 +271,7 @@ export async function seedDemo(db: Db, userId = DEMO_USER_ID, now = new Date()):
   // A small team: the demo builder shares Client Portal with one teammate.
   await withService(db, async (tx) => {
     await tx.query('delete from auth.users where id = $1', [DEMO_TEAMMATE_ID]);
-    await tx.query(`insert into auth.users (id, email) values ($1, 'sam@demo.dejafixed.com')`, [DEMO_TEAMMATE_ID]);
+    await tx.query(`insert into auth.users (id, email) values ($1, 'sam@demo.stackminder.app')`, [DEMO_TEAMMATE_ID]);
     await tx.query(`update profiles set display_name = 'Sam (demo teammate)' where id = $1`, [DEMO_TEAMMATE_ID]);
     const team = (
       await tx.query(

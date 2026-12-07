@@ -1,4 +1,4 @@
--- DejaFixed semantic search (optional). Needs the pgvector extension, which
+-- StackMinder semantic search (optional). Needs the pgvector extension, which
 -- Supabase includes. Applied automatically after schema.sql when pgvector is
 -- available; safe to run more than once.
 --

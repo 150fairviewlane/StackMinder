@@ -1,4 +1,4 @@
-// DejaFixed dashboard. Plain JavaScript, no build step.
+// StackMinder dashboard. Plain JavaScript, no build step.
 // Every piece of text from the server is inserted as text (never as HTML),
 // because lessons can come from imported commits and chat logs.
 
@@ -134,7 +134,7 @@ function loading() {
 async function boot() {
   // Invite links (?ref=CODE): remember the code until the person signs in.
   const ref = new URLSearchParams(location.search).get('ref');
-  if (ref && /^[a-z0-9]{6,16}$/i.test(ref)) localStorage.setItem('dfx_ref', ref.toLowerCase());
+  if (ref && /^[a-z0-9]{6,16}$/i.test(ref)) localStorage.setItem('sm_ref', ref.toLowerCase());
   cfg = await fetch('/api/config').then((r) => r.json());
   if (cfg.supabaseUrl && cfg.supabaseAnonKey && window.supabase) {
     supabase = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
@@ -187,8 +187,8 @@ function renderSignIn() {
 
   show($app, 
     h('div.signin.stack',
-      h('h1', 'Sign in to DejaFixed'),
-      h('p.lead', 'One shared memory for every AI tool you build with.'),
+      h('h1', 'Sign in to StackMinder'),
+      h('p.lead', 'One shared memory for every AI tool you build with. Never fix the same bug twice.'),
       h('form.stack', { onsubmit: send }, h('label', 'Email', email), sendBtn),
       codeRow,
       cfg?.demoMode
@@ -232,9 +232,9 @@ async function route() {
   loading();
   try {
     me = await api('/me');
-    const pendingRef = localStorage.getItem('dfx_ref');
+    const pendingRef = localStorage.getItem('sm_ref');
     if (pendingRef && token !== 'demo') {
-      localStorage.removeItem('dfx_ref');
+      localStorage.removeItem('sm_ref');
       api('/referrals/claim', { method: 'POST', body: { code: pendingRef } }).then((r) => toast(r?.welcome_until ? `Invite accepted. Your first month of Builder is free, until ${fmtDate(r.welcome_until)}.` : 'Invite accepted. Welcome!')).catch(() => {});
     }
     await (routes[name] || renderHome)(arg);
@@ -262,7 +262,7 @@ async function renderHome() {
       h('div.row', h('a.btn.primary', { href: '#/memories?new=1' }, 'Add a lesson'), h('button.btn', { onclick: newProject }, 'New project'))),
     renderOnboarding(onboarding),
     renderStats(stats),
-    stats ? h('div.card.soft.spread', h('div', h('b', 'Show off your month'), h('p.small', 'Make an image of what DejaFixed stopped this month, sized for X, LinkedIn and Reddit, with your invite link on it.')),
+    stats ? h('div.card.soft.spread', h('div', h('b', 'Show off your month'), h('p.small', 'Make an image of what StackMinder stopped this month, sized for X, LinkedIn and Reddit, with your invite link on it.')),
       h('button.btn.primary', { onclick: savesCardDialog }, 'Make my Saves card')) : null,
     renderAlerts(alerts.alerts),
     h('section.stack', h('h2', 'Projects'),
@@ -276,7 +276,7 @@ async function renderHome() {
   );
 }
 
-/** The "repeat bugs stopped" counter: what DejaFixed has prevented, made visible. */
+/** The "repeat bugs stopped" counter: what StackMinder has prevented, made visible. */
 function renderStats(s) {
   if (!s) return null;
   const tile = (n, label, sub) => h('div.card.stat-tile', h('span.stat', String(n)), h('b.small', label), sub ? h('span.tiny.muted', sub) : null);
@@ -297,7 +297,7 @@ function savesCardDialog() {
   const make = async () => {
     try {
       const r = await api('/share-cards', { method: 'POST', body: { month: month.value, name: name.value.trim() || null } });
-      const text = `My AI coding agents didn't repeat ${r.stats.stopped} bug${r.stats.stopped === 1 ? '' : 's'} they'd already fixed this month, thanks to DejaFixed.`;
+      const text = `My AI coding agents didn't repeat ${r.stats.stopped} bug${r.stats.stopped === 1 ? '' : 's'} they'd already fixed this month, thanks to StackMinder.`;
       const download = async (url, file) => {
         const blob = await fetch(url).then((x) => x.blob());
         const f = new File([blob], file, { type: 'image/png' });
@@ -308,8 +308,8 @@ function savesCardDialog() {
       out.replaceChildren(
         h('img.saves-preview', { src: r.image_wide, alt: 'Your Saves card' }),
         h('div.row',
-          h('button.btn.primary', { onclick: () => download(r.image_wide, 'dejafixed-saves.png') }, 'Save image (X, LinkedIn)'),
-          h('button.btn', { onclick: () => download(r.image_square, 'dejafixed-saves-square.png') }, 'Square (Reddit, Instagram)'),
+          h('button.btn.primary', { onclick: () => download(r.image_wide, 'stackminder-saves.png') }, 'Save image (X, LinkedIn)'),
+          h('button.btn', { onclick: () => download(r.image_square, 'stackminder-saves-square.png') }, 'Square (Reddit, Instagram)'),
           h('button.btn', { onclick: () => copy(r.url, 'Link copied') }, 'Copy link')),
         h('div.row',
           h('a.btn.small', { href: `https://x.com/intent/post?text=${enc(text)}&url=${enc(r.url)}`, target: '_blank', rel: 'noopener' }, 'Post on X'),
@@ -326,11 +326,11 @@ function savesCardDialog() {
 function fixPrompt(l) {
   if (!l.fix) {
     return [`This error showed up in ${l.project_name || 'my app'}: ${l.title}`, l.problem || '', l.error_signature ? `Error: ${l.error_signature}` : '',
-      'Find the cause and fix it. When it works, save the fix to DejaFixed with save_lesson so it is remembered.'].filter(Boolean).join('\n');
+      'Find the cause and fix it. When it works, save the fix to StackMinder with save_lesson so it is remembered.'].filter(Boolean).join('\n');
   }
   return [`This problem is back: ${l.title}`, l.problem ? `What happened before: ${l.problem}` : '',
     `Last time${l.project_name ? ` (in ${l.project_name}, ${fmtDate(l.occurred_at)})` : ''} this fixed it:`, l.fix, '',
-    `Apply the same fix here, check that it works, and tell me what you changed. Then call mark_fix_outcome with lesson_id ${l.id} (from my DejaFixed memory).`].filter((x) => x !== '').join('\n');
+    `Apply the same fix here, check that it works, and tell me what you changed. Then call mark_fix_outcome with lesson_id ${l.id} (from my StackMinder memory).`].filter((x) => x !== '').join('\n');
 }
 
 function renderOnboarding(o) {
@@ -504,7 +504,7 @@ async function renderMemories() {
       lessons = (await api('/lessons?' + qs)).lessons;
     }
     list.replaceChildren(...(lessons.length ? lessons.map((l) => lessonCard(l, { onChange: load })) : [h('div.empty', text ? (library.length ? 'Nothing in your own memory yet.' : 'Nothing matches that yet.') : 'No lessons yet.')]),
-      ...(library.length ? [h('h2', { style: 'margin-top:12px' }, 'From the DejaFixed library'), h('p.small.muted', 'Common fixes for errors many builders hit. General advice, not from your projects.'),
+      ...(library.length ? [h('h2', { style: 'margin-top:12px' }, 'From the StackMinder library'), h('p.small.muted', 'Common fixes for errors many builders hit. General advice, not from your projects.'),
         ...library.map((f) => h('article.lesson', h('h3', f.title), h('div.fix', h('b', 'Fix: '), f.fix),
           h('div.row', { style: 'gap:6px' },
             h('button.btn.small.primary', { onclick: () => copy(`I am getting this error:\n${text}\n\nA common fix is: ${f.fix}\n\nCheck that it fits, apply it, and tell me what you changed.`, 'Fix prompt copied') }, 'Copy fix prompt'),
@@ -541,7 +541,7 @@ function autopilotCard(p, reload) {
   sync.addEventListener('change', () => save({ auto_sync: sync.checked }));
   file.addEventListener('change', () => save({ auto_push_file: file.value || null }));
   return h('div.card.soft', h('div.spread', h('h3', 'Autopilot'), allowed ? null : h('a.pill', { href: '#/account' }, 'Pro')),
-    h('p.small', allowed ? 'Keep this project\'s memory up to date without pressing buttons.' : 'With Pro, DejaFixed imports new history every night and refreshes the lessons pull request every week.'),
+    h('p.small', allowed ? 'Keep this project\'s memory up to date without pressing buttons.' : 'With Pro, StackMinder imports new history every night and refreshes the lessons pull request every week.'),
     h('label.check', sync, 'Every night: import new history and check live errors against your fixes (GitHub, Lovable, Sentry, Supabase, Vercel, Stripe, GitHub Actions)'),
     p.last_auto_sync_at ? h('p.tiny.muted', `Last nightly import ${ago(p.last_auto_sync_at)}`) : null,
     h('label', 'Lessons pull request', file));
@@ -552,7 +552,7 @@ async function downloadExport(format) {
     const res = await fetch(`/api/export?format=${format}`, { headers: { Authorization: 'Bearer ' + token } });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Export failed');
     const blob = await res.blob();
-    const a = h('a', { href: URL.createObjectURL(blob), download: `dejafixed-export.${format === 'json' ? 'json' : 'md'}` });
+    const a = h('a', { href: URL.createObjectURL(blob), download: `stackminder-export.${format === 'json' ? 'json' : 'md'}` });
     document.body.append(a); a.click(); a.remove();
   } catch (err) { showError(err); }
 }
@@ -566,7 +566,7 @@ function inboxCard(p, enabled) {
     try { const { address } = await api(`/projects/${p.id}/inbox`, { method: 'POST' }); showAddress(address); } catch (err) { showError(err); }
   } }, 'Get this project\'s address')));
   else show(out, h('p.small.muted', 'Not switched on yet on this server.'));
-  return h('div.card.soft', h('h3', 'Alert inbox'), h('p.small', 'Forward failure emails from any service here. DejaFixed reads the error and checks your memory.'), out);
+  return h('div.card.soft', h('h3', 'Alert inbox'), h('p.small', 'Forward failure emails from any service here. StackMinder reads the error and checks your memory.'), out);
 }
 
 async function renderProject(id) {
@@ -746,7 +746,7 @@ function draftReview(drafts, categories) {
   };
   return h('section.card.brand.stack',
     h('h2', `Review ${drafts.length} suggested rule${drafts.length === 1 ? '' : 's'}`),
-    h('p.small', 'DejaFixed read your project and found these habits. Untick anything you don\'t want. Your AI tools only see the ones you keep, and you can edit any rule later.'),
+    h('p.small', 'StackMinder read your project and found these habits. Untick anything you don\'t want. Your AI tools only see the ones you keep, and you can edit any rule later.'),
     h('div.stack', { style: 'gap:4px' }, boxes.map(({ d, box }) => h('label.check', { style: 'align-items:flex-start' }, box,
       h('span', h('span', d.rule), h('span.tiny.muted', { style: 'display:block' }, [label[d.category], d.project_id ? 'this project only' : 'all projects', d.reason].filter(Boolean).join(' · ')))))),
     h('div.row', h('button.btn.primary', { onclick: () => submit() }, 'Keep the ticked rules'), h('button.btn', { onclick: () => submit(false) }, 'Discard all')));
@@ -776,7 +776,7 @@ function draftFromProject(projects) {
   } }, 'Draft my playbook');
   return h('div.card.stack',
     h('h3', 'Build it from your best project'),
-    h('p.small.muted', 'Point DejaFixed at the project you like most. It reads the setup (not your data) and suggests rules for you to approve. About a minute.'),
+    h('p.small.muted', 'Point StackMinder at the project you like most. It reads the setup (not your data) and suggests rules for you to approve. About a minute.'),
     h('label', 'Read from', source), repoRow, lovRow,
     h('label', 'Use the rules for', scope),
     h('div', go),
@@ -854,7 +854,7 @@ async function renderPlaybook() {
 
 /** Replit's install link: base64 JSON with the server address and header (docs.replit.com, MCP). */
 function replitInstallUrl(mcpUrl, key) {
-  const payload = { displayName: 'DejaFixed', baseUrl: mcpUrl, headers: [{ key: 'Authorization', value: `Bearer ${key}` }] };
+  const payload = { displayName: 'StackMinder', baseUrl: mcpUrl, headers: [{ key: 'Authorization', value: `Bearer ${key}` }] };
   return 'https://replit.com/integrations?mcp=' + encodeURIComponent(btoa(JSON.stringify(payload)));
 }
 
@@ -869,7 +869,7 @@ function connectionStatus(keyId, toolName) {
       const { keys } = await api('/keys');
       const k = keys.find((x) => x.id === keyId);
       if (k?.last_used_at) {
-        el.replaceChildren(h('b', '✓ Connected. '), `${toolName} reached DejaFixed. Now do step 3.`);
+        el.replaceChildren(h('b', '✓ Connected. '), `${toolName} reached StackMinder. Now do step 3.`);
         el.classList.add('ok');
         return;
       }
@@ -896,15 +896,15 @@ async function renderSetup() {
     const fresh = newKeys[t.id];
     const keyText = fresh ? (t.usesUrlKey ? fresh.mcp_url_with_key : fresh.key) : null;
     const instruction = h('div.card', h('h3', `${t.oauth && !useKey[t.id] ? '2' : '3'}. Paste the standing instruction`), h('p.small', t.instructionWhere), copyBox(null, setup.instructions.standard, 'Copy instruction'));
-    const test = h('p.small.muted', 'Test it: ask the agent "Check DejaFixed for this project". The check-rate panel on the Overview page shows when it works.');
+    const test = h('p.small.muted', 'Test it: ask the agent "Check StackMinder for this project". The check-rate panel on the Overview page shows when it works.');
 
-    // One-tap sign-in: no key to create or copy. The tool opens a DejaFixed
+    // One-tap sign-in: no key to create or copy. The tool opens a StackMinder
     // page and the person taps Allow.
     if (t.oauth && !useKey[t.id]) {
       show(panel,
         h('div.card.brand.stack', h('div.spread', h('h3', `1. Connect ${t.name}`), h('span.pill.ok', 'One tap, no key')),
           h('ol.steps', t.oauth.map((s) => h('li', s))),
-          copyBox('DejaFixed address', setup.mcp_url, 'Copy address'),
+          copyBox('StackMinder address', setup.mcp_url, 'Copy address'),
           h('p.tiny.muted', 'Signing in this way gives the tool its own access, which you can remove below at any time.')),
         instruction, test,
         h('p.small', h('a', { href: '#', onclick: (e) => { e.preventDefault(); useKey[t.id] = true; draw(); } }, `Sign-in not working in ${t.name}? Use a key instead`)));
@@ -915,12 +915,12 @@ async function renderSetup() {
         fresh
           ? h('div.stack', h('p.small', h('b', 'Copy this now. '), 'For your safety it will not be shown again.'), copyBox(t.usesUrlKey ? 'Connector address (contains your key)' : 'Your key', keyText),
               t.id === 'replit' ? h('div.stack', { style: 'gap:6px' }, h('a.btn.primary', { href: replitInstallUrl(setup.mcp_url, fresh.key), target: '_blank', rel: 'noopener' }, 'Add to Replit in one tap'),
-                h('p.tiny.muted', 'Opens Replit with DejaFixed and your key filled in. Or follow step 2 by hand.')) : null,
+                h('p.tiny.muted', 'Opens Replit with StackMinder and your key filled in. Or follow step 2 by hand.')) : null,
               connectionStatus(fresh.id, t.name))
           : h('div', h('button.btn.primary', { onclick: async () => {
               try { newKeys[t.id] = await api('/keys', { method: 'POST', body: { label: t.name.replace(/ \(.*\)/, '') } }); draw(); } catch (err) { showError(err); }
             } }, `Create ${t.name} key`))),
-      h('div.card', h('h3', `2. Connect DejaFixed in ${t.name}`), h('ol.steps', t.connect.map((s) => h('li', keyText ? s.replace(/YOUR_KEY|\S+\/YOUR_KEY/, (m) => (m.includes('/') ? fresh.mcp_url_with_key : fresh.key)) : s)))),
+      h('div.card', h('h3', `2. Connect StackMinder in ${t.name}`), h('ol.steps', t.connect.map((s) => h('li', keyText ? s.replace(/YOUR_KEY|\S+\/YOUR_KEY/, (m) => (m.includes('/') ? fresh.mcp_url_with_key : fresh.key)) : s)))),
       instruction, test,
       t.oauth ? h('p.small', h('a', { href: '#', onclick: (e) => { e.preventDefault(); useKey[t.id] = false; draw(); } }, 'Back to one-tap sign-in')) : null,
     );
@@ -930,12 +930,12 @@ async function renderSetup() {
   show($app, 
     h('h1', 'Setup'),
     h('p.lead', 'Connect each AI tool once. Most tools need just the address below and one tap on Allow.'),
-    h('div.card.soft', h('b', 'Your DejaFixed address'), h('div.code', setup.mcp_url)),
+    h('div.card.soft', h('b', 'Your StackMinder address'), h('div.code', setup.mcp_url)),
     tabs, panel,
     h('section.stack', h('h2', 'Connected keys'),
       keys.length
         ? keys.map((k) => h('div.lesson', h('div.spread', h('div', h('b', k.label), h('p.tiny.muted', `${k.one_tap ? 'signed in with one tap' : `${k.key_prefix}...`} · connected ${fmtDate(k.created_at)} · last used ${ago(k.last_used_at)}`)),
-            h('button.btn.small.danger', { onclick: async () => { if (!confirm(`Disconnect ${k.label}? The tool stops reaching DejaFixed.`)) return; await api(`/keys/${k.id}`, { method: 'DELETE' }); renderSetup(); } }, 'Remove'))))
+            h('button.btn.small.danger', { onclick: async () => { if (!confirm(`Disconnect ${k.label}? The tool stops reaching StackMinder.`)) return; await api(`/keys/${k.id}`, { method: 'DELETE' }); renderSetup(); } }, 'Remove'))))
         : h('div.empty', 'No keys yet.')),
   );
 }
@@ -948,23 +948,23 @@ const INTEGRATIONS = [
   { id: 'github', name: 'GitHub', what: 'Imports fix commits, replit.md and .agents/memory, and opens pull requests in push mode.',
     how: ['On GitHub, open Settings, Developer settings, Personal access tokens, Fine-grained tokens, Generate new token.', 'Repository access: choose your app repositories.', 'Permissions: Contents (Read and write), Pull requests (Read and write), Actions (Read, for failed test and build runs), Metadata (Read).', 'Generate, copy the token, and paste it below.'] },
   { id: 'lovable', name: 'Lovable', oauth: true, what: 'Imports chat history and edits, and can add lessons to project knowledge.',
-    how: ['Click "Connect Lovable" and sign in to Lovable. Approve DejaFixed.', 'You come back here automatically.', 'Then add the Lovable project id (from the project address in Lovable) in each project\'s Settings.'] },
+    how: ['Click "Connect Lovable" and sign in to Lovable. Approve StackMinder.', 'You come back here automatically.', 'Then add the Lovable project id (from the project address in Lovable) in each project\'s Settings.'] },
   { id: 'sentry', name: 'Sentry', what: 'Imports production errors and links them to fixes you already know.',
     how: ['In Sentry, open Settings, Developer Settings (or User Auth Tokens), Create New Token.', 'Scopes: project:read, event:read, org:read.', 'Paste the token below, then add the organization and project slugs in each project\'s Settings.'] },
   { id: 'supabase', name: 'Supabase', what: 'Reads database, Edge Function and sign-in errors from your logs (last 24 hours each time) and security advisor warnings, and matches them to fixes you already know.',
-    how: ['In Supabase, click your avatar, then Account preferences, then Access Tokens, and Generate new token.', 'Name it DejaFixed. If you can choose permissions, read access to logs and advisors is enough.', 'Paste the token (starts with sbp_) below, then add the project ref (the letters after /project/ in your Supabase address) in each project\'s Settings.'] },
+    how: ['In Supabase, click your avatar, then Account preferences, then Access Tokens, and Generate new token.', 'Name it StackMinder. If you can choose permissions, read access to logs and advisors is enough.', 'Paste the token (starts with sbp_) below, then add the project ref (the letters after /project/ in your Supabase address) in each project\'s Settings.'] },
   { id: 'vercel', name: 'Vercel', what: 'Reads failed deployments and the error lines from their build logs.',
-    how: ['In Vercel, open Account Settings, then Tokens, and create a token named DejaFixed (scope: your team, if you use one).', 'Paste it below, then add the Vercel project name (and team id if it is a team project) in each project\'s Settings.'] },
+    how: ['In Vercel, open Account Settings, then Tokens, and create a token named StackMinder (scope: your team, if you use one).', 'Paste it below, then add the Vercel project name (and team id if it is a team project) in each project\'s Settings.'] },
   { id: 'stripe', name: 'Stripe (your own app\'s account)', what: 'Spots webhooks Stripe could not deliver, endpoints Stripe switched off, and payments that failed because of the code (not customers\' cards). Customer details are never stored.',
-    how: ['In the Stripe dashboard, open Developers, then API keys, then "Create restricted key".', 'Name it DejaFixed. Set Events: Read and Webhook Endpoints: Read. Leave everything else at None.', 'Paste the key (starts with rk_) below, then turn on "Watch Stripe" in the project that uses this Stripe account.'] },
+    how: ['In the Stripe dashboard, open Developers, then API keys, then "Create restricted key".', 'Name it StackMinder. Set Events: Read and Webhook Endpoints: Read. Leave everything else at None.', 'Paste the key (starts with rk_) below, then turn on "Watch Stripe" in the project that uses this Stripe account.'] },
   { id: 'clerk', name: 'Clerk (sign-in)', what: 'Spots sign-ins and sign-ups that fail because of your app\'s setup (wrong domain, social sign-in, bot protection blocking real people). Wrong passwords and typos are ignored.',
     how: ['In Clerk, open your application, then Configure, then API keys.', 'Copy the Secret key (starts with sk_live_ for your live app, or sk_test_).', 'Paste it below, then turn on "Watch Clerk sign-ins" in the project\'s Settings.'] },
   { id: 'resend', name: 'Resend (email)', what: 'Spots emails that bounce or fail (like password resets that never arrive) and send requests Resend rejected (unverified domain, limits).',
-    how: ['In Resend, open API Keys, then Create API key.', 'Name it DejaFixed and choose "Full access" (needed to read email status; DejaFixed never sends email with it).', 'Paste it below (starts with re_), then turn on "Watch Resend emails" in the project\'s Settings.'] },
+    how: ['In Resend, open API Keys, then Create API key.', 'Name it StackMinder and choose "Full access" (needed to read email status; StackMinder never sends email with it).', 'Paste it below (starts with re_), then turn on "Watch Resend emails" in the project\'s Settings.'] },
   { id: 'openai', name: 'OpenAI', what: 'Checks the key still works and has credit, and which models it can use. With the project\'s GitHub repo, also finds retired or soon-retired model names in your code. Uses no tokens.',
-    how: ['At platform.openai.com, open API keys, then Create new secret key.', 'Name it DejaFixed. "Read only" permissions are enough.', 'Paste it below (starts with sk-), then turn on "Check AI models and keys" in the project\'s Settings.'] },
+    how: ['At platform.openai.com, open API keys, then Create new secret key.', 'Name it StackMinder. "Read only" permissions are enough.', 'Paste it below (starts with sk-), then turn on "Check AI models and keys" in the project\'s Settings.'] },
   { id: 'anthropic', name: 'Anthropic (Claude API)', what: 'Same check for Claude: key works, account has credit, and no retired Claude models in your code. Uses no tokens.',
-    how: ['At platform.claude.com, open Settings, then API keys, then Create key.', 'Name it DejaFixed.', 'Paste it below (starts with sk-ant-), then turn on "Check AI models and keys" in the project\'s Settings.'] },
+    how: ['At platform.claude.com, open Settings, then API keys, then Create key.', 'Name it StackMinder.', 'Paste it below (starts with sk-ant-), then turn on "Check AI models and keys" in the project\'s Settings.'] },
   { id: 'firebase', name: 'Firebase', multiline: true, what: 'Reads errors from Cloud Functions, Firestore, Auth and Hosting logs (last 24 hours each time) and matches them to fixes you already know.',
     how: ['In the Firebase console, open Project settings, then Service accounts, then "Generate new private key". A file downloads.', 'In Google Cloud IAM (console.cloud.google.com/iam-admin), give that service account the "Logs Viewer" role.', 'Open the file, copy everything, and paste it below. The project ID fills in by itself.'] },
   { id: 'cloudflare', name: 'Cloudflare', what: 'Spots Worker errors, failed Pages builds, and domain problems: nameservers not switched, SSL set to Flexible (the usual cause of "too many redirects"), certificates not active.',
@@ -978,8 +978,8 @@ function chatCard(provider, chat, projects) {
   const hookInput = h('input', { type: 'url', placeholder: provider === 'slack' ? 'https://hooks.slack.com/services/...' : 'https://discord.com/api/webhooks/...', autocomplete: 'off' });
   const projectSel = h('select', h('option', { value: '' }, 'No project (all projects)'), projects.map((p) => h('option', { value: p.id, selected: c?.project_id === p.id }, p.name)));
   const saves = provider === 'slack'
-    ? 'When someone replies "fixed it" (or "that worked", ✅) in a thread that started with an error, DejaFixed saves the fix and says so in the thread. Invite @DejaFixed to the channels it should listen to.'
-    : 'Right-click (or long-press) a message that says what fixed it, then Apps > "Save fix to DejaFixed". Use it on a reply to the error message.';
+    ? 'When someone replies "fixed it" (or "that worked", ✅) in a thread that started with an error, StackMinder saves the fix and says so in the thread. Invite @StackMinder to the channels it should listen to.'
+    : 'Right-click (or long-press) a message that says what fixed it, then Apps > "Save fix to StackMinder". Use it on a reply to the error message.';
   const connectOneTap = async () => {
     try { const r = await api(`/chat/${provider}/connect`, { method: 'POST', body: { project_id: projectSel.value || null } }); location.href = r.url; } catch (err) { showError(err); }
   };
@@ -1019,12 +1019,12 @@ async function renderIntegrations() {
   const [chat, { projects }] = await Promise.all([api('/chat'), api('/projects')]);
   show($app, 
     h('h1', 'Integrations'),
-    h('p.lead', 'Let DejaFixed read your history and live errors, so memory fills itself and repeat bugs get caught.'),
+    h('p.lead', 'Let StackMinder read your history and live errors, so memory fills itself and repeat bugs get caught.'),
     h('h2', 'Team chat'),
     h('div.grid', chatCard('slack', chat, projects), chatCard('discord', chat, projects)),
     h('h2', 'Services'),
     h('div.card.soft.stack', h('h3', 'Alert inbox (no setup)'),
-      h('p.small', 'Every project has its own email address. Forward any failure email to it (from Netlify, Render, Railway, Firebase, an uptime monitor, anything), or set up an automatic forwarding rule in your email. DejaFixed reads the error and tells you if you have fixed it before.'),
+      h('p.small', 'Every project has its own email address. Forward any failure email to it (from Netlify, Render, Railway, Firebase, an uptime monitor, anything), or set up an automatic forwarding rule in your email. StackMinder reads the error and tells you if you have fixed it before.'),
       h('p.small', 'Open a project to get its address.')),
     ...INTEGRATIONS.map((i) => {
       const input = i.multiline
@@ -1190,9 +1190,9 @@ async function renderAccount() {
     community ? h('section.card.stack',
       h('h2', 'Community fix library'),
       h('p.small', `Help other builders and get their fixes in return: only people who share can see community fixes. When you opt in, your fixes are shared anonymously: secrets, emails, links to your app and your project names are removed, and an error is only shown to others once at least ${community.min_builders} different builders have hit it. Nobody can see who shared what.`),
-      h('label.check', shareBox, 'Share my fixes anonymously with the DejaFixed community'),
+      h('label.check', shareBox, 'Share my fixes anonymously with the StackMinder community'),
       community.sharing ? h('p.tiny.muted', `${community.shared} of your fixes are shared. Turning this off removes them.`) : null,
-      h('p.tiny.muted', community.sharing ? 'Your AI tools now see community fixes, marked "from the DejaFixed community".' : 'Community fixes are give-to-get: turn on sharing to let your AI tools see what worked for other builders.')) : null,
+      h('p.tiny.muted', community.sharing ? 'Your AI tools now see community fixes, marked "from the StackMinder community".' : 'Community fixes are give-to-get: turn on sharing to let your AI tools see what worked for other builders.')) : null,
     h('h2', 'Plans'),
     billing?.founding_open ? h('div.card', { style: 'background:#FEF3C7;border-color:transparent' }, h('p', h('b', 'Founding members: '), 'Builder for $5/month, locked in for life.')) : null,
     h('div.grid',
@@ -1221,7 +1221,7 @@ async function renderAccount() {
 
 function deleteAccountDialog() {
   const input = h('input', { type: 'text', placeholder: 'DELETE', autocomplete: 'off', autocapitalize: 'characters' });
-  dialog('Delete your account?', h('div.stack', h('p', 'Everything in DejaFixed is removed right away. Your AI tools lose access.'), h('label', 'Type DELETE to confirm', input)), (close) => [
+  dialog('Delete your account?', h('div.stack', h('p', 'Everything in StackMinder is removed right away. Your AI tools lose access.'), h('label', 'Type DELETE to confirm', input)), (close) => [
     h('button.btn.danger', { onclick: async (e) => {
       if (input.value.trim() !== 'DELETE') return toast('Type DELETE to confirm');
       e.target.disabled = true;

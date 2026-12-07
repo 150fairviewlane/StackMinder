@@ -11,7 +11,7 @@ process.env.STRIPE_WEBHOOK_SECRET = 'whsec_test_secret';
 process.env.STRIPE_PRICE_BUILDER_MONTHLY = 'price_bm';
 process.env.STRIPE_PRICE_BUILDER_YEARLY = 'price_by';
 process.env.STRIPE_PRICE_FOUNDING_MONTHLY = 'price_fm';
-process.env.APP_URL = 'https://dejafixed.example';
+process.env.APP_URL = 'https://stackminder.example';
 
 const db = testDb();
 const stripe = new Stripe('sk_test_fake_key_for_tests');
@@ -62,7 +62,7 @@ describe('Stripe Checkout', () => {
       line_items: [{ price: 'price_fm', quantity: 1 }],
       client_reference_id: u,
       customer_email: 'dave@example.com',
-      success_url: 'https://dejafixed.example/#/account?checkout=success',
+      success_url: 'https://stackminder.example/#/account?checkout=success',
     });
     expect((await request(app).post('/api/billing/checkout').set(auth).send({ price: 'pro' })).status).toBe(400);
   });

@@ -1,6 +1,6 @@
 // Check rate: how reliably each AI tool checks memory when it should.
 //
-// We cannot see an agent's tasks directly, only its calls to DejaFixed. So
+// We cannot see an agent's tasks directly, only its calls to StackMinder. So
 // calls are grouped into work sessions (a gap of 2+ hours starts a new one).
 // A session counts as "checked" if the agent read memory in it
 // (get_project_context, check_playbook or find_similar_error). A session where the agent

@@ -34,14 +34,14 @@ function render(r) {
         i.where?.length ? el('p', { class: 'tiny muted' }, `Where: ${i.where.join(', ')}`) : null)),
     el('div', { class: 'card stack cta' },
       el('h2', {}, 'Keep it this way, automatically'),
-      el('p', {}, 'DejaFixed watches your live app (Supabase, Vercel, Stripe, Clerk, Firebase...) and gives your AI coding agents a memory of every fix, so the same bug never costs you twice.'),
-      el('p', {}, el('a', { class: 'btn primary', href: `/${localStorage.getItem('dfx_ref') ? `?ref=${encodeURIComponent(localStorage.getItem('dfx_ref'))}` : ''}` }, 'Try DejaFixed free'))),
+      el('p', {}, 'StackMinder watches your live app (Supabase, Vercel, Stripe, Clerk, Firebase...) and gives your AI coding agents a memory of every fix, so the same bug never costs you twice.'),
+      el('p', {}, el('a', { class: 'btn primary', href: `/${localStorage.getItem('sm_ref') ? `?ref=${encodeURIComponent(localStorage.getItem('sm_ref'))}` : ''}` }, 'Try StackMinder free'))),
   );
   out.scrollIntoView({ behavior: 'smooth' });
 }
 
 const ref = new URLSearchParams(location.search).get('ref');
-if (ref) localStorage.setItem('dfx_ref', ref);
+if (ref) localStorage.setItem('sm_ref', ref);
 
 $('form').addEventListener('submit', async (e) => {
   e.preventDefault();

@@ -1,10 +1,10 @@
--- DejaFixed database schema (Supabase / Postgres 15+).
+-- StackMinder database schema (Supabase / Postgres 15+).
 -- Safe to run more than once: it creates what is missing and refreshes
 -- functions and security policies.
 --
 -- Privacy model: every row belongs to one user (user_id). Row-level security
 -- makes sure a signed-in user can only ever see and change their own rows,
--- even if application code has a bug. The DejaFixed server runs each user's
+-- even if application code has a bug. The StackMinder server runs each user's
 -- request as the "authenticated" role with that user's id, so these rules
 -- apply to the MCP server and the dashboard alike.
 
@@ -134,7 +134,7 @@ create table if not exists public.check_events (
   user_id uuid not null references auth.users (id) on delete cascade,
   project_id uuid references public.projects (id) on delete set null,
   tool text not null default 'unknown',        -- replit, claude, chatgpt, lovable, cursor...
-  mcp_tool text not null,                      -- which DejaFixed tool was called
+  mcp_tool text not null,                      -- which StackMinder tool was called
   moment text not null default 'other'
     check (moment in ('task_start', 'before_build', 'error', 'after_fix', 'other')),
   query text,
@@ -215,7 +215,7 @@ create table if not exists public.digests (
   unique (user_id, week_start)
 );
 
--- Pull requests DejaFixed opened to push lessons into replit.md / AGENTS.md.
+-- Pull requests StackMinder opened to push lessons into replit.md / AGENTS.md.
 create table if not exists public.push_requests (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users (id) on delete cascade,
