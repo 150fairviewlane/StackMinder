@@ -331,3 +331,30 @@ Reviewed every entry point (MCP, dashboard API, webhooks, OAuth callback, cron, 
   - **There is a link to the demo for people who want to look first.**
   - **When the steps are done,** a one-time "You're set up" card lists the optional steps left: playbook, watch your live app (new; done when any service key, webhook address or inbox is set up), and import.
   - **The demo account never shows the setup card.**
+
+## Run 10: launch prep (Dec 7, Dave: launch kit, analytics, mobile view)
+
+- **Analytics are self-hosted, not PostHog.**
+  - Almost everything is counted from data StackMinder already keeps: projects, keys, check events, lessons, alerts, import runs. There is no tracking script, no cookie and no third party.
+  - A few dashboard-only events go into `product_events`: tool picked, setup tab, setup list hidden or finished, demo opened, demo sign-up clicked, webhook addresses shown, Saves card made, playbook published or copied. Each is an allow-listed name plus at most one allow-listed value, never free text. Events from the demo account have no user attached, and events are deleted after 180 days.
+  - The **Insights** page (`ADMIN_EMAILS` only) shows totals:
+    - the setup funnel, with how many stopped at each step
+    - typical time to connect, to the first check and to the first save
+    - saves per week
+    - AI tools in use
+    - sources connected and run
+    - plans
+    - dashboard events
+  - The privacy page says this.
+  - PostHog could be added later for page-level funnels, but it would add a third party and a cookie banner question for a small gain.
+- **Mobile:**
+  - Phones (640 px and narrower) get a bottom tab bar: Overview, Memories, Playbook, Setup, and More (everything else plus Sign out). The top menu didn't fit and its scrolling wasn't obvious.
+  - Everything you tap is at least 44 px on touch screens. Text boxes are 16 px, so iOS doesn't zoom in.
+  - On a phone, the overview numbers sit two to a row.
+  - On a project page, sources that aren't set up are folded into one "N more sources you can connect" line, instead of 17 greyed-out buttons.
+  - There is a styled "playbook not found" page.
+  - StackMinder can be added to the iPad home screen as an app, with its own icon and no browser bars.
+  - `npm run test:mobile` checks every dashboard and public page at phone, iPad portrait and iPad landscape sizes. It catches sideways scrolling, small tap targets and small text boxes.
+- **Launch kit:**
+  - The copy checks against Product Hunt's current limits (tagline 60, description 500, 3 tags, gallery 1270×760). The five gallery images are made from the demo account with the demo banner hidden.
+  - The Reddit posts lead with useful content, because I couldn't verify each subreddit's self-promotion rules. Dave should check them before posting.

@@ -1,10 +1,10 @@
 # StackMinder: build status
 
-**Updated:** December 7, 2026, overnight build ("Run 9"): growth pack (public demo, shareable playbooks, badge), 9 more sources, and launch hardening (launch guide, `npm run live:check`, security review, clearer onboarding). Before that: renamed to **StackMinder** ("Run 8"), growth features ("Run 6") and your growth decisions ("Run 7").
+**Updated:** December 7, 2026, overnight build ("Run 9"): growth pack (public demo, shareable playbooks, badge), 9 more sources, and launch hardening (launch guide, `npm run live:check`, security review, clearer onboarding). Then launch prep ("Run 10"): launch kit, an Insights page, and a phone and iPad pass. Before that: renamed to **StackMinder** ("Run 8"), growth features ("Run 6") and your growth decisions ("Run 7").
 **Earlier:** December 7 (Clerk, Resend, OpenAI/Anthropic, Firebase, Cloudflare, Slack, Discord), December 6 (pre-launch fixes and first live sources; coding playbook), December 5 (Phase 1 and hardening).
-**Result:** Phase 1 is built and hardened, three Phase 2 features are built, StackMinder is a coding playbook as well as a bug memory, and the pre-launch gaps from the product audit are closed in code. **238 automated tests** pass against a real Postgres database (with pgvector), and **50 browser checks** pass in headless Chrome at iPad and phone sizes. Nothing has been pushed to GitHub or deployed yet.
+**Result:** Phase 1 is built and hardened, three Phase 2 features are built, StackMinder is a coding playbook as well as a bug memory, and the pre-launch gaps from the product audit are closed in code. **241 automated tests** pass against a real Postgres database (with pgvector), and **50 browser checks** plus **133 touch and small-screen checks** pass in headless Chrome at iPad and phone sizes. Nothing has been pushed to GitHub or deployed yet.
 
-Where the code is: the attached `stackminder.zip` (also in the project files folder `stackminder/`). It includes the full git history (47 commits). Every judgment call is in `DECISIONS.md`.
+Where the code is: the attached `stackminder.zip` (also in the project files folder `stackminder/`). It includes the full git history (51 commits). Every judgment call is in `DECISIONS.md`.
 
 ## What's done and how it was tested
 
@@ -156,6 +156,26 @@ Nothing a customer types is stored with their name or contact details, and their
 
 Tests: 238 automated tests and 50 browser checks pass.
 
+### Run 10: launch prep (Dec 7)
+
+- **Launch kit** (`StackMinder-Launch-Kit.pdf`, and `docs/LAUNCH-KIT.md` in the code):
+  - The Product Hunt listing: 3 taglines, a description, tags, a maker comment and a launch-day plan, all within Product Hunt's limits. It comes with five ready-made 1270×760 gallery images.
+  - A 75-second demo video script, shot by shot.
+  - An X launch thread and five follow-up posts.
+  - Reddit posts for r/SideProject and a helpful "5 bugs" post for the vibe-coding subreddits.
+  - A before-launch checklist.
+- **Insights page** (only for `ADMIN_EMAILS`):
+  - It shows the setup funnel with where people stop, the typical time to the first save, saves per week, which AI tools and sources people use, and plans.
+  - It's self-hosted, with no cookies and no third party, and shows totals only.
+  - Tested: 3 tests (allow-listed events only, the funnel maths, admins only, the demo can't see it).
+- **Phone and iPad:**
+  - Phones get a bottom tab bar.
+  - Everything you tap is at least 44 px. Text boxes don't zoom on iPhone.
+  - The numbers sit two to a row on phones, and sources not set up yet are folded into one line.
+  - The playbook "not found" page is styled.
+  - StackMinder can be added to the iPad home screen as an app.
+  - Tested: `npm run test:mobile`, 133 checks across 14 pages at three sizes.
+
 ## Needs a live check (could not be tested for real from here)
 
 **New:** most of the checks below are now automated. Deploy, then run `npm run live:check` (see `docs/DEPLOY.md`). It does the app checks and the service checks for every key you give it, and lists the rest to do by hand.
@@ -206,6 +226,8 @@ New from run 9:
 30. **Netlify, Render, Railway, PostHog:** covered by `npm run live:check` with their keys. Break a deploy on purpose if it says WARN (no recent failures to read).
 31. **Webhook sources:** send the test event from Better Stack, UptimeRobot, Crisp, Intercom and Tally to a project's addresses.
 32. **Public playbooks and badge:** publish one, open `/p/...` on a phone, copy it into a second account, and paste the badge into a README on GitHub (GitHub caches images, so the count can lag up to an hour).
+33. **Add to Home Screen on your iPad:** open StackMinder in Safari, tap Share, then "Add to Home Screen". It should open full screen with the StackMinder icon.
+34. **Insights:** set `ADMIN_EMAILS` and check the numbers after your own test sign-up.
 
 ## Things only you can do
 

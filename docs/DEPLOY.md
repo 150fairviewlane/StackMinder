@@ -44,6 +44,7 @@ Follow README steps 1 to 7. In short:
 | `VOYAGE_API_KEY` | Search by meaning (pgvector must be on: Database > Extensions > vector) |
 | `RESEND_API_KEY`, `DIGEST_FROM_EMAIL` | Monday digest and team invites from your own domain |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_*` | Paid plans: run `npm run stripe:setup` in test mode first |
+| `ADMIN_EMAILS` | Your email. Turns on the **Insights** page (setup funnel, sources, saves per week). Only these addresses can open it. |
 | `DEMO_MODE=public` | The look-only demo at `/demo` for your landing page and posts. It resets every night. |
 | `HEALTHCHECK_GITHUB_TOKEN` | The free Stack Health Check needs it to handle more than about 30 checks an hour |
 | `INBOUND_EMAIL_DOMAIN`, `INBOUND_WEBHOOK_SECRET`, `RESEND_INBOUND_SIGNING_SECRET` | The alert inbox (`fix-…@in.stackminder.app`) |
