@@ -495,23 +495,31 @@ export function apiRouter(deps: ApiDeps): Router {
   });
 
   // --- First-run checklist -------------------------------------------------
-  r.get('/onboarding', asUser(db, async (_req, _res, tx) => {
+  r.get('/onboarding', asUser(db, async (_req, _res, tx, userId) => {
     const f = (
       await tx.query(`select
-        exists (select 1 from api_keys) as key,
+        exists (select 1 from projects where not archived) as project,
+        exists (select 1 from api_keys where revoked_at is null) as key,
         exists (select 1 from api_keys where last_used_at is not null) as connected,
         exists (select 1 from check_events where mcp_tool in ('get_project_context', 'find_similar_error')) as instruction,
         exists (select 1 from lessons) as lesson,
         exists (select 1 from import_runs) as imported,
-        exists (select 1 from rules where status = 'active') as playbook`)
+        exists (select 1 from rules where status = 'active') as playbook,
+        exists (select 1 from projects where hook_token is not null or inbox_token is not null) as hooks`)
     ).rows[0];
+    // Stored keys are server-side only (no access for signed-in users), so ask as the service.
+    const watchingKey = (await db.query(`select exists (select 1 from integration_secrets where user_id = $1 and provider not in ('github', 'lovable')) as on`, [userId])).rows[0].on;
+    f.watching = f.hooks || watchingKey;
+    // The first steps get people to the "aha": an agent reaching their memory.
+    // Each has a short why, shown on the next step only.
     const steps = [
-      { key: 'key', title: 'Create a key for your first AI tool', done: f.key, href: '#/setup' },
-      { key: 'connected', title: 'Connect StackMinder in that tool', done: f.connected, href: '#/setup' },
-      { key: 'instruction', title: 'Paste the standing instruction, then start a task', done: f.instruction, href: '#/setup' },
-      { key: 'lesson', title: 'Save your first lesson (an agent does it after a fix, or add one yourself)', done: f.lesson, href: '#/memories?new=1' },
-      { key: 'playbook', title: 'Optional: set up your playbook (one tap: pick a starter, or build it from your best project)', done: f.playbook, href: '#/playbook', optional: true },
-      { key: 'import', title: 'Optional: import past fixes from GitHub, Lovable or Sentry', done: f.imported, href: '#/integrations', optional: true },
+      { key: 'project', title: 'Name your first project', why: 'Lessons and playbook rules are kept per project, and shared across all of them.', done: f.project, href: '#/?new-project=1' },
+      { key: 'connected', title: 'Connect the AI tool you build with', why: 'Most tools need one tap, no key. StackMinder works inside the tool, so you never have to open this page while coding.', done: f.connected, started: f.key, href: '#/setup' },
+      { key: 'instruction', title: 'Paste the standing instruction, then start a task', why: 'This tells the agent when to check your memory. Without it, agents forget to.', done: f.instruction, href: '#/setup' },
+      { key: 'lesson', title: 'Save your first lesson', why: 'An agent saves one after its next fix, or add one yourself now: the last bug that cost you an afternoon.', done: f.lesson, href: '#/memories?new=1' },
+      { key: 'playbook', title: 'Set up your playbook', why: 'One tap: pick a starter, or build it from your best project. Every tool then builds things your way.', done: f.playbook, href: '#/playbook', optional: true },
+      { key: 'watch', title: 'Watch your live app', why: 'Connect your host, error tracker or uptime monitor, and StackMinder spots errors you have fixed before.', done: f.watching, href: '#/integrations', optional: true },
+      { key: 'import', title: 'Import past fixes from GitHub, Lovable or Sentry', why: 'Starts your memory with fixes you already made.', done: f.imported, href: '#/integrations', optional: true },
     ];
     return { steps, done: steps.filter((s) => !s.optional).every((s) => s.done) };
   }));

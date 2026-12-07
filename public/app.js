@@ -272,6 +272,7 @@ async function route() {
       }
     }
     await (routes[name] || renderHome)(arg);
+    if (!name && location.hash.includes('new-project=1')) { history.replaceState(null, '', '#/'); newProject(); }
   } catch (err) {
     if (!token) return renderSignIn();
     show($app, h('div.empty', 'Could not load this page: ', err.message));
@@ -367,19 +368,45 @@ function fixPrompt(l) {
     `Apply the same fix here, check that it works, and tell me what you changed. Then call mark_fix_outcome with lesson_id ${l.id} (from my StackMinder memory).`].filter((x) => x !== '').join('\n');
 }
 
+const TOOL_CHOICES = [['replit', 'Replit'], ['lovable', 'Lovable'], ['claude', 'Claude'], ['chatgpt', 'ChatGPT'], ['cursor', 'Cursor'], ['claude-code', 'Claude Code'], ['codex', 'Codex'], ['grok', 'Grok']];
+
 function renderOnboarding(o) {
-  if (!o || o.done || localStorage.getItem('dfx-onboarding-hidden') === '1') return null;
+  if (!o || token === 'demo' || localStorage.getItem('dfx-onboarding-hidden') === '1') return null;
+  const optionalLeft = o.steps.filter((s) => s.optional && !s.done);
+  if (o.done) {
+    // One "you're set up" card, then the list goes away for good.
+    if (localStorage.getItem('sm-onboarding-celebrated') === '1') return null;
+    const done = h('section.card.brand.stack',
+      h('div.spread', h('h3', 'You\'re set up'), h('button.btn.small', { onclick: () => { localStorage.setItem('sm-onboarding-celebrated', '1'); done.remove(); } }, 'Got it')),
+      h('p.small', 'Your AI tools now check your memory before fixing an error, and save what worked. Every repeat bug they skip shows up here.'),
+      optionalLeft.length ? h('div.stack', { style: 'gap:6px' }, h('p.small', h('b', 'When you have a minute:')),
+        optionalLeft.map((s) => h('p.small', h('a', { href: s.href }, s.title), ` - ${s.why}`))) : null);
+    return done;
+  }
   const required = o.steps.filter((s) => !s.optional);
   const doneCount = required.filter((s) => s.done).length;
-  const next = o.steps.find((s) => !s.done);
+  const next = required.find((s) => !s.done);
+  const tool = localStorage.getItem('sm-tool');
+  const setupHref = tool ? `#/setup?tool=${encodeURIComponent(tool)}` : '#/setup';
+  const hrefOf = (s) => (s.href === '#/setup' ? setupHref : s.href);
+  const go = (s) => (e) => { if (s.key === 'project') { e.preventDefault(); newProject(); } };
+  const picker = next?.key === 'connected' && !tool
+    ? h('div.stack', { style: 'gap:6px' }, h('p.small', h('b', 'Which tool do you build with?')),
+      h('div.row', TOOL_CHOICES.map(([id, name]) => h('button.btn.small', { onclick: () => { localStorage.setItem('sm-tool', id); location.hash = `#/setup?tool=${id}`; } }, name))))
+    : null;
   const card = h('section.card.brand.stack',
     h('div.spread', h('h3', `Get set up: ${doneCount} of ${required.length} done`),
       h('button.btn.small', { onclick: () => { localStorage.setItem('dfx-onboarding-hidden', '1'); card.remove(); } }, 'Hide')),
-    h('p.small', 'About five minutes. When the first four are done, this list goes away.'),
-    h('ol.checklist', o.steps.map((s) => h('li', { class: s.done ? 'done' : s === next ? 'next' : '' },
+    h('div.progress', { role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(required.length), 'aria-valuenow': String(doneCount) },
+      h('span', { style: `width:${Math.round((doneCount / required.length) * 100)}%` })),
+    h('ol.checklist', o.steps.filter((s) => !s.optional).map((s) => h('li', { class: s.done ? 'done' : s === next ? 'next' : '' },
       h('span.tick', { 'aria-hidden': 'true' }, s.done ? '✓' : ''),
-      s.done ? h('span', s.title) : h('a', { href: s.href }, s.title)))),
-    next ? h('div', h('a.btn.primary', { href: next.href }, next.key === 'key' ? 'Start setup' : 'Continue')) : null);
+      s.done ? h('span', s.title) : h('div.stack', { style: 'gap:2px' },
+        h('a', { href: hrefOf(s), onclick: go(s) }, s.title, s.key === 'connected' && s.started ? ' (key made, now add it in the tool)' : ''),
+        s === next ? h('span.tiny.muted', s.why) : null)))),
+    picker,
+    next && !picker ? h('div', h('a.btn.primary', { href: hrefOf(next), onclick: go(next) }, doneCount ? 'Continue' : 'Start')) : null,
+    h('p.tiny.muted', 'About five minutes. Want to look around first? ', h('a', { href: '/demo' }, 'Open the demo account'), '.'));
   return card;
 }
 
@@ -994,7 +1021,8 @@ function connectionStatus(keyId, toolName) {
 
 async function renderSetup() {
   const [setup, { keys }] = await Promise.all([api('/setup'), api('/keys')]);
-  let current = 'replit';
+  const wanted = new URLSearchParams(location.hash.split('?')[1] || '').get('tool') || localStorage.getItem('sm-tool');
+  let current = setup.tools.some((t) => t.id === wanted) ? wanted : 'replit';
   const panel = h('div.stack');
   const tabs = h('div.tabs');
   const newKeys = renderSetup.newKeys || (renderSetup.newKeys = {});
@@ -1002,7 +1030,7 @@ async function renderSetup() {
   const useKey = renderSetup.useKey || (renderSetup.useKey = {});
 
   const draw = () => {
-    tabs.replaceChildren(...setup.tools.map((t) => h('button', { class: t.id === current ? 'on' : '', onclick: () => { current = t.id; draw(); } }, t.name)));
+    tabs.replaceChildren(...setup.tools.map((t) => h('button', { class: t.id === current ? 'on' : '', onclick: () => { current = t.id; localStorage.setItem('sm-tool', t.id); draw(); } }, t.name)));
     const t = setup.tools.find((x) => x.id === current);
     const fresh = newKeys[t.id];
     const keyText = fresh ? (t.usesUrlKey ? fresh.mcp_url_with_key : fresh.key) : null;

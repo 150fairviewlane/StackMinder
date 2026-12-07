@@ -197,13 +197,16 @@ describe('first-run checklist', () => {
 
     const key = (await request(app).post('/api/keys').set(auth).send({ label: 'Replit' })).body;
     o = await state();
-    expect(o.steps.find((s: { key: string }) => s.key === 'key').done).toBe(true);
-    expect(o.steps.find((s: { key: string }) => s.key === 'connected').done).toBe(false);
+    expect(o.steps.find((s: { key: string }) => s.key === 'connected')).toMatchObject({ done: false, started: true });
 
     await db.query('update api_keys set last_used_at = now() where id = $1', [key.id]);
     await db.query(`insert into check_events (user_id, tool, mcp_tool, moment) values ($1, 'replit', 'get_project_context', 'task_start')`, [u]);
     await request(app).post('/api/lessons').set(auth).send({ title: 'First lesson', fix: 'It worked' });
     o = await state();
+    expect(o.done).toBe(false); // still needs a project
+    await request(app).post('/api/projects').set(auth).send({ name: 'Shop' });
+    o = await state();
+    expect(o.steps.map((s: { key: string }) => s.key)).toEqual(['project', 'connected', 'instruction', 'lesson', 'playbook', 'watch', 'import']);
     expect(o.done).toBe(true); // the optional import step does not block "done"
     expect(o.steps.find((s: { key: string }) => s.key === 'import').done).toBe(false);
   });

@@ -116,3 +116,5 @@ dialog form,dialog .dlg{padding:22px;display:flex;flex-direction:column;gap:14px
 .public-main a.card{color:inherit;text-decoration:none}
 .public-main textarea{width:100%;font-family:ui-monospace,monospace;font-size:13px}
 .public-foot{max-width:860px;margin:32px auto;padding:0 20px 32px}
+.progress { height: 6px; background: #E0E7FF; border-radius: 3px; overflow: hidden; }
+.progress span { display: block; height: 100%; background: #4F46E5; border-radius: 3px; transition: width .3s; }
