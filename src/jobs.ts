@@ -15,6 +15,7 @@ import { refreshAlerts } from './alerts/engine.js';
 import { sendWeeklyDigests } from './alerts/digest.js';
 import { embedPendingLessons } from './search/semantic.js';
 import { runAutoPush, runAutoSync } from './automation/autopilot.js';
+import { deliverChatAlertsForAll } from './chat/notify.js';
 
 export async function runAlertsForAll(db: Db, now = new Date()) {
   const users = (await db.query(`select id from profiles`)).rows as { id: string }[];
@@ -26,7 +27,11 @@ export async function runAlertsForAll(db: Db, now = new Date()) {
       console.warn(`[alerts] failed for one user: ${(err as Error).message}`);
     }
   }
-  return { users: users.length, added };
+  const chat = await deliverChatAlertsForAll(db).catch((err) => {
+    console.warn('[chat] delivery failed:', err.message);
+    return { users: 0, sent: 0 };
+  });
+  return { users: users.length, added, chat_sent: chat.sent };
 }
 
 /** Compare secrets in constant time, so timing does not leak them. */

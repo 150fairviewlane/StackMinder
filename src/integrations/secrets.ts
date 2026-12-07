@@ -5,7 +5,19 @@ import crypto from 'node:crypto';
 import { config } from '../config.js';
 import type { Db } from '../db.js';
 
-export type Provider = 'github' | 'lovable' | 'sentry' | 'supabase' | 'vercel' | 'stripe';
+export type Provider =
+  | 'github'
+  | 'lovable'
+  | 'sentry'
+  | 'supabase'
+  | 'vercel'
+  | 'stripe'
+  | 'clerk'
+  | 'resend'
+  | 'openai'
+  | 'anthropic'
+  | 'firebase'
+  | 'cloudflare';
 
 function key(): Buffer {
   const secret = config.encryptionKey;

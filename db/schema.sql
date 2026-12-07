@@ -811,5 +811,55 @@ grant select on public.library_fixes to authenticated;
 revoke execute on function public.search_library(text, text, int) from public, anon;
 grant execute on function public.search_library(text, text, int) to authenticated;
 
-insert into public.schema_version (id, version) values (1, 3)
+
+-- ---------------------------------------------------------------------------
+-- Run 5: more live sources (Clerk, Resend, OpenAI/Anthropic, Firebase,
+-- Cloudflare) and chat (Slack, Discord).
+-- ---------------------------------------------------------------------------
+
+-- Per-project settings for the newer sources, in one place:
+--   clerk (bool), resend (bool), ai_models (bool),
+--   firebase_project (text), cloudflare_account (text), cloudflare_zone (text),
+--   cloudflare_pages (text), cloudflare_worker (text)
+alter table public.projects add column if not exists watch_settings jsonb not null default '{}'::jsonb;
+
+alter table public.lessons drop constraint if exists lessons_source_check;
+alter table public.lessons add constraint lessons_source_check
+  check (source in ('manual', 'mcp', 'github', 'replit_memory', 'replit_md', 'lovable', 'sentry', 'demo',
+                    'supabase', 'vercel', 'stripe', 'github_actions', 'email', 'library',
+                    'clerk', 'resend', 'ai_models', 'firebase', 'cloudflare', 'slack', 'discord'));
+alter table public.import_runs drop constraint if exists import_runs_source_check;
+alter table public.import_runs add constraint import_runs_source_check
+  check (source in ('github', 'lovable', 'sentry', 'supabase', 'vercel', 'stripe', 'github_actions', 'email',
+                    'clerk', 'resend', 'ai_models', 'firebase', 'cloudflare'));
+alter table public.integration_secrets drop constraint if exists integration_secrets_provider_check;
+alter table public.integration_secrets add constraint integration_secrets_provider_check
+  check (provider in ('github', 'lovable', 'sentry', 'supabase', 'vercel', 'stripe',
+                      'clerk', 'resend', 'openai', 'anthropic', 'firebase', 'cloudflare'));
+
+-- Alerts already posted to Slack or Discord.
+alter table public.alerts add column if not exists notified_at timestamptz;
+
+-- Slack and Discord connections. Server-side only (holds encrypted webhook
+-- addresses and bot tokens): no policies, so signed-in users cannot read it
+-- directly; the API returns a safe summary.
+create table if not exists public.chat_connections (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  provider text not null check (provider in ('slack', 'discord')),
+  webhook_ciphertext text,          -- where alerts are posted
+  bot_ciphertext text,              -- Slack bot token (reads threads, replies)
+  workspace_id text,                -- Slack team id or Discord server (guild) id
+  workspace_name text,
+  channel_name text,
+  project_id uuid references public.projects (id) on delete set null,  -- where saved fixes go
+  send_alerts boolean not null default true,
+  save_fixes boolean not null default true,
+  created_at timestamptz not null default now(),
+  unique (user_id, provider)
+);
+create index if not exists chat_connections_workspace on public.chat_connections (provider, workspace_id);
+alter table public.chat_connections enable row level security;
+
+insert into public.schema_version (id, version) values (1, 4)
   on conflict (id) do update set version = excluded.version, applied_at = now();

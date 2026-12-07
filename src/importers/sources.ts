@@ -9,9 +9,41 @@ import { fetchSupabaseErrors } from './supabase.js';
 import { fetchVercelErrors } from './vercel.js';
 import { fetchStripeErrors } from './stripeWatch.js';
 import { fetchActionsFailures } from './githubActions.js';
+import { fetchClerkErrors } from './clerk.js';
+import { fetchResendErrors } from './resend.js';
+import { fetchAiModelProblems } from './aiModels.js';
+import { fetchFirebaseErrors, parseServiceAccount } from './firebase.js';
+import { fetchCloudflareErrors } from './cloudflare.js';
 
 export type PulledSource = Exclude<ProductionSource, 'email'>;
-export const PULLED_SOURCES: PulledSource[] = ['supabase', 'vercel', 'stripe', 'github_actions'];
+export const PULLED_SOURCES: PulledSource[] = [
+  'supabase',
+  'vercel',
+  'stripe',
+  'github_actions',
+  'clerk',
+  'resend',
+  'ai_models',
+  'firebase',
+  'cloudflare',
+];
+
+/** Per-project settings for the newer sources (projects.watch_settings). */
+export interface WatchSettings {
+  clerk?: boolean;
+  resend?: boolean;
+  ai_models?: boolean;
+  firebase_project?: string | null;
+  cloudflare_account?: string | null;
+  cloudflare_zone?: string | null;
+  cloudflare_pages?: string | null;
+  cloudflare_worker?: string | null;
+}
+
+export function watchOf(project: Project): WatchSettings {
+  const w = project.watch_settings;
+  return w && typeof w === 'object' ? (w as WatchSettings) : {};
+}
 
 /** A function that reads the errors, or a sentence saying what is missing. */
 export async function productionFetcher(
@@ -21,6 +53,7 @@ export async function productionFetcher(
   source: PulledSource,
   fetchImpl?: typeof fetch,
 ): Promise<(() => Promise<ProdError[]>) | string> {
+  const w = watchOf(project);
   switch (source) {
     case 'supabase': {
       if (!project.supabase_project_ref) return 'Add the Supabase project ref in this project\'s Settings first.';
@@ -46,12 +79,66 @@ export async function productionFetcher(
       if (!token) return 'Connect GitHub on the Integrations page first.';
       return () => fetchActionsFailures({ repo: project.github_repo!, token, fetchImpl });
     }
+    case 'clerk': {
+      if (!w.clerk) return 'Turn on "Watch Clerk sign-ins" in this project\'s Settings first.';
+      const key = await getSecret(db, userId, 'clerk');
+      if (!key) return 'Connect Clerk on the Integrations page first.';
+      return () => fetchClerkErrors({ key, fetchImpl });
+    }
+    case 'resend': {
+      if (!w.resend) return 'Turn on "Watch Resend emails" in this project\'s Settings first.';
+      const key = await getSecret(db, userId, 'resend');
+      if (!key) return 'Connect Resend on the Integrations page first.';
+      return () => fetchResendErrors({ key, fetchImpl });
+    }
+    case 'ai_models': {
+      if (!w.ai_models) return 'Turn on "Check AI models and keys" in this project\'s Settings first.';
+      const [openaiKey, anthropicKey, ghToken] = await Promise.all([
+        getSecret(db, userId, 'openai'),
+        getSecret(db, userId, 'anthropic'),
+        getSecret(db, userId, 'github'),
+      ]);
+      const github = project.github_repo && ghToken ? { token: ghToken, repo: project.github_repo } : null;
+      if (!openaiKey && !anthropicKey && !github) {
+        return 'Connect OpenAI or Anthropic on the Integrations page, or add this project\'s GitHub repository so DejaFixed can check the models in your code.';
+      }
+      return () => fetchAiModelProblems({ openaiKey, anthropicKey, github, fetchImpl });
+    }
+    case 'firebase': {
+      const raw = await getSecret(db, userId, 'firebase');
+      if (!raw) return 'Connect Firebase on the Integrations page first.';
+      if (!w.firebase_project) return 'Add the Firebase project ID in this project\'s Settings first.';
+      const sa = parseServiceAccount(raw);
+      if (typeof sa === 'string') return sa;
+      return () => fetchFirebaseErrors({ serviceAccount: sa, projectId: w.firebase_project, fetchImpl });
+    }
+    case 'cloudflare': {
+      if (!w.cloudflare_account && !w.cloudflare_zone) return 'Add your Cloudflare account ID or domain in this project\'s Settings first.';
+      const token = await getSecret(db, userId, 'cloudflare');
+      if (!token) return 'Connect Cloudflare on the Integrations page first.';
+      return () =>
+        fetchCloudflareErrors({
+          token,
+          settings: { account: w.cloudflare_account, zone: w.cloudflare_zone, pages: w.cloudflare_pages, worker: w.cloudflare_worker },
+          fetchImpl,
+        });
+    }
   }
 }
 
 /** Sources this project is ready to read from (used by autopilot). */
 export function configuredSources(project: Project): PulledSource[] {
-  return PULLED_SOURCES.filter((s) =>
-    s === 'supabase' ? Boolean(project.supabase_project_ref) : s === 'vercel' ? Boolean(project.vercel_project) : s === 'stripe' ? Boolean(project.stripe_watch) : Boolean(project.actions_watch && project.github_repo),
-  );
+  const w = watchOf(project);
+  const on: Record<PulledSource, boolean> = {
+    supabase: Boolean(project.supabase_project_ref),
+    vercel: Boolean(project.vercel_project),
+    stripe: Boolean(project.stripe_watch),
+    github_actions: Boolean(project.actions_watch && project.github_repo),
+    clerk: Boolean(w.clerk),
+    resend: Boolean(w.resend),
+    ai_models: Boolean(w.ai_models),
+    firebase: Boolean(w.firebase_project),
+    cloudflare: Boolean(w.cloudflare_account || w.cloudflare_zone),
+  };
+  return PULLED_SOURCES.filter((s) => on[s]);
 }

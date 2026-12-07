@@ -6,6 +6,7 @@
 // Built from Sentry's API docs (Organization Issues endpoint):
 // GET /api/0/organizations/{org}/issues/?project=...  NEEDS LIVE CHECK.
 
+import { deliverChatAlerts } from '../chat/notify.js';
 import { config } from '../config.js';
 import { withUser, type Db } from '../db.js';
 import { findSimilar, isStrongMatch, type Project } from '../core/memory.js';
@@ -146,5 +147,6 @@ export async function runSentryImport(opts: {
       return unmatched;
     },
   });
+  if (linked.length) await deliverChatAlerts(db, userId).catch((err) => console.warn('[chat] alert delivery failed:', err.message));
   return { ...result, linked };
 }

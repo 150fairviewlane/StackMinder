@@ -112,6 +112,9 @@ const SERVICES: [RegExp, string][] = [
   [/posthog/i, 'PostHog'],
   [/resend/i, 'Resend'],
   [/clerk/i, 'Clerk'],
+  [/openai/i, 'OpenAI'],
+  [/anthropic|claude\.com/i, 'Anthropic'],
+  [/cloudflare/i, 'Cloudflare'],
 ];
 
 /** Which service sent it: from the sender, or the "From:" line of a forwarded email. */

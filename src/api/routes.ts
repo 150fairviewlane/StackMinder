@@ -27,7 +27,19 @@ import { pickParams } from '../auth/oauthRoutes.js';
 import { deleteAccount } from '../account/deleteAccount.js';
 import { inboundDomain, inboxAddress, newInboxToken } from '../importers/inbox.js';
 import { runProductionImport, type ProductionSource } from '../importers/production.js';
-import { productionFetcher } from '../importers/sources.js';
+import { parseServiceAccount } from '../importers/firebase.js';
+import {
+  chatConnectionsFor,
+  checkWebhookUrl,
+  deleteChatConnection,
+  makeChatState,
+  saveChatConnection,
+  summary as chatSummary,
+  updateChatSettings,
+} from '../chat/connections.js';
+import { postSlackWebhook, slackAuthorizeUrl, slackConfigured } from '../chat/slack.js';
+import { discordAuthorizeUrl, discordConfigured, postDiscordWebhook } from '../chat/discord.js';
+import { productionFetcher, PULLED_SOURCES } from '../importers/sources.js';
 import { parseRepo } from '../integrations/github.js';
 import { connectedProviders, deleteSecret, getSecret, saveSecret, type Provider } from '../integrations/secrets.js';
 import { effectivePlan, hasFeature, limitsFor, PlanLimitError } from '../plans.js';
@@ -38,7 +50,7 @@ import { openLessonsPullRequest, renderManagedBlock, TARGET_FILES } from '../pac
 import { withService } from '../db.js';
 import { FIX_LADDER, STANDARD_INSTRUCTION, STRONG_INSTRUCTION, toolSetups } from '../setup/instructions.js';
 
-const PROVIDERS = ['github', 'lovable', 'sentry', 'supabase', 'vercel', 'stripe'] as const;
+const PROVIDERS = ['github', 'lovable', 'sentry', 'supabase', 'vercel', 'stripe', 'clerk', 'resend', 'openai', 'anthropic', 'firebase', 'cloudflare'] as const;
 
 /** Quick sanity checks so a wrong token is caught when pasted, not at the first import. */
 function checkToken(provider: Provider, t: string): string | null {
@@ -47,6 +59,17 @@ function checkToken(provider: Provider, t: string): string | null {
     if (!/^(rk|sk)_(test|live)_/.test(t)) return 'Stripe keys start with rk_ (restricted, recommended) or sk_.';
   }
   if (provider === 'supabase' && /^eyJ/.test(t)) return 'That is a project API key. Create a personal access token (starts with sbp_) under Account > Access Tokens.';
+  if (provider === 'clerk') {
+    if (/^pk_/.test(t)) return 'That is the publishable key. Copy the secret key (sk_live_... or sk_test_...) from Clerk > Configure > API keys.';
+    if (!/^sk_(live|test)_/.test(t)) return 'Clerk secret keys start with sk_live_ or sk_test_.';
+  }
+  if (provider === 'resend' && !/^re_/.test(t)) return 'Resend API keys start with re_.';
+  if (provider === 'openai' && !/^sk-/.test(t)) return 'OpenAI keys start with sk-.';
+  if (provider === 'anthropic' && !/^sk-ant-/.test(t)) return 'Anthropic keys start with sk-ant-.';
+  if (provider === 'firebase') {
+    const sa = parseServiceAccount(t);
+    if (typeof sa === 'string') return sa;
+  }
   return null;
 }
 
@@ -166,7 +189,7 @@ export function apiRouter(deps: ApiDeps): Router {
   r.get('/projects', asUser(db, async (_req, _res, tx) => {
     const rows = (
       await tx.query(`select p.id, p.name, p.description, p.github_repo, p.lovable_project_id, p.sentry_org, p.sentry_project, p.created_at,
-                             p.supabase_project_ref, p.vercel_project, p.vercel_team, p.stripe_watch, p.actions_watch, p.inbox_token,
+                             p.supabase_project_ref, p.vercel_project, p.vercel_team, p.stripe_watch, p.actions_watch, p.inbox_token, p.watch_settings,
                              p.team_id, t.name as team_name, p.user_id = auth.uid() as is_owner, p.auto_sync, p.auto_push_file, p.last_auto_sync_at,
                              (select count(*) from lessons l where l.project_id = p.id and l.status <> 'archived')::int as lesson_count
                         from projects p left join teams t on t.id = p.team_id
@@ -197,6 +220,19 @@ export function apiRouter(deps: ApiDeps): Router {
         vercel_team: z.string().trim().max(200).nullable().optional(),
         stripe_watch: z.boolean().optional(),
         actions_watch: z.boolean().optional(),
+        watch_settings: z
+          .object({
+            clerk: z.boolean().optional(),
+            resend: z.boolean().optional(),
+            ai_models: z.boolean().optional(),
+            firebase_project: z.string().trim().regex(/^[a-z0-9-]{4,40}$/, 'Firebase project ID: lowercase letters, numbers and dashes (Project settings > General).').nullable().optional(),
+            cloudflare_account: z.string().trim().regex(/^[a-f0-9]{32}$/, 'Cloudflare account ID: 32 letters and numbers (on the right of your Cloudflare overview page).').nullable().optional(),
+            cloudflare_zone: z.string().trim().toLowerCase().regex(/^[a-z0-9.-]+\.[a-z]{2,}$/, 'Domain should look like myapp.com').nullable().optional(),
+            cloudflare_pages: z.string().trim().max(100).nullable().optional(),
+            cloudflare_worker: z.string().trim().max(100).nullable().optional(),
+          })
+          .strict()
+          .optional(),
         archived: z.boolean().optional(),
         team_id: uuid.nullable().optional(),
         auto_sync: z.boolean().optional(),
@@ -214,8 +250,10 @@ export function apiRouter(deps: ApiDeps): Router {
     const keys = Object.keys(b);
     if (!keys.length) return { ok: true };
     const r2 = await tx.query(
-      `update projects set ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')} where id = $1 returning id`,
-      [id, ...Object.values(b)],
+      `update projects set ${keys
+        .map((k, i) => (k === 'watch_settings' ? `watch_settings = jsonb_strip_nulls(watch_settings || $${i + 2}::jsonb)` : `${k} = $${i + 2}`))
+        .join(', ')} where id = $1 returning id`,
+      [id, ...keys.map((k) => (k === 'watch_settings' ? JSON.stringify((b as any)[k]) : (b as any)[k]))],
     );
     if (!r2.rowCount) throw new HttpError(404, 'Project not found.');
     return { project: await mem.findProject(tx, id) };
@@ -520,11 +558,13 @@ export function apiRouter(deps: ApiDeps): Router {
   r.put('/integrations/:provider', async (req, res, next) => {
     try {
       const provider = z.enum(PROVIDERS).parse(req.params.provider) as Provider;
-      const b = z.object({ token: z.string().trim().min(8).max(500) }).parse(req.body);
+      const b = z.object({ token: z.string().trim().min(8).max(provider === 'firebase' ? 8000 : 500) }).parse(req.body);
       const problem = checkToken(provider, b.token);
       if (problem) throw new HttpError(400, problem);
       await saveSecret(db, req.user!.id, provider, b.token);
-      res.json({ ok: true });
+      // Firebase: tell the page which project the key belongs to, to fill in project settings.
+      const sa = provider === 'firebase' ? parseServiceAccount(b.token) : null;
+      res.json({ ok: true, ...(sa && typeof sa !== 'string' ? { firebase_project: sa.project_id } : {}) });
     } catch (err) {
       next(err);
     }
@@ -581,6 +621,88 @@ export function apiRouter(deps: ApiDeps): Router {
       res.json(url ? { url } : { connected: true });
     } catch (err) {
       next(new HttpError(502, `Could not reach Lovable sign-in: ${(err as Error).message}`));
+    }
+  });
+
+  // --- Slack and Discord ----------------------------------------------------
+  const chatProvider = z.enum(['slack', 'discord']);
+
+  r.get('/chat', async (req, res, next) => {
+    try {
+      const conns = await chatConnectionsFor(db, req.user!.id);
+      res.json({
+        connections: conns.map(chatSummary),
+        one_tap: { slack: slackConfigured(), discord: discordConfigured() },
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // One tap: returns the Slack/Discord page that asks the person to pick a channel.
+  r.post('/chat/:provider/connect', async (req, res, next) => {
+    try {
+      const provider = chatProvider.parse(req.params.provider);
+      const b = z.object({ project_id: uuid.nullable().optional() }).parse(req.body ?? {});
+      const ready = provider === 'slack' ? slackConfigured() : discordConfigured();
+      if (!ready) throw new HttpError(503, `One-tap ${provider === 'slack' ? 'Slack' : 'Discord'} is not switched on yet. Paste a webhook address instead.`);
+      const state = makeChatState(req.user!.id, provider, b.project_id ?? null);
+      res.json({ url: provider === 'slack' ? slackAuthorizeUrl(state) : discordAuthorizeUrl(state) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Paste a webhook address (alerts only, works without DejaFixed's own Slack/Discord app).
+  r.put('/chat/:provider', async (req, res, next) => {
+    try {
+      const provider = chatProvider.parse(req.params.provider);
+      const b = z.object({ webhook_url: z.string().trim().max(500), project_id: uuid.nullable().optional() }).parse(req.body);
+      const problem = checkWebhookUrl(provider, b.webhook_url);
+      if (problem) throw new HttpError(400, problem);
+      await saveChatConnection(db, req.user!.id, { provider, webhookUrl: b.webhook_url, projectId: b.project_id ?? null });
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  r.patch('/chat/:provider', async (req, res, next) => {
+    try {
+      const provider = chatProvider.parse(req.params.provider);
+      const b = z.object({ project_id: uuid.nullable().optional(), send_alerts: z.boolean().optional(), save_fixes: z.boolean().optional() }).parse(req.body);
+      const ok = await updateChatSettings(db, req.user!.id, provider, { projectId: b.project_id, sendAlerts: b.send_alerts, saveFixes: b.save_fixes });
+      if (!ok) throw new HttpError(404, 'Not connected, or that project is not yours.');
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  r.delete('/chat/:provider', async (req, res, next) => {
+    try {
+      await deleteChatConnection(db, req.user!.id, chatProvider.parse(req.params.provider));
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  r.post('/chat/:provider/test', async (req, res, next) => {
+    try {
+      const provider = chatProvider.parse(req.params.provider);
+      const c = (await chatConnectionsFor(db, req.user!.id)).find((x) => x.provider === provider);
+      if (!c?.webhook_url) throw new HttpError(404, 'Not connected.');
+      const text = 'DejaFixed is connected. Live errors with a known fix will show up here.';
+      try {
+        if (provider === 'slack') await postSlackWebhook(c.webhook_url, text, deps.fetchImpl);
+        else await postDiscordWebhook(c.webhook_url, { title: 'DejaFixed is connected', description: text }, deps.fetchImpl);
+      } catch (err) {
+        throw new HttpError(502, `${provider === 'slack' ? 'Slack' : 'Discord'} did not accept the message (${(err as Error).message}). The webhook may have been deleted; connect again.`);
+      }
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
     }
   });
 
@@ -788,7 +910,7 @@ export function apiRouter(deps: ApiDeps): Router {
 
   // --- Live error sources (Supabase, Vercel, Stripe, GitHub Actions) --------
   r.post('/projects/:id/import/:source', async (req, res, next) => {
-    if (!['supabase', 'vercel', 'stripe', 'github_actions'].includes(String(req.params.source))) return next();
+    if (!(PULLED_SOURCES as string[]).includes(String(req.params.source))) return next();
     try {
       const userId = req.user!.id;
       const source = req.params.source as Exclude<ProductionSource, 'email'>;
@@ -796,7 +918,7 @@ export function apiRouter(deps: ApiDeps): Router {
       if (!project) throw new HttpError(404, 'Project not found.');
       const fetchErrors = await productionFetcher(db, userId, project, source, deps.fetchImpl);
       if (typeof fetchErrors === 'string') throw new HttpError(400, fetchErrors);
-      const run = runProductionImport({ db, userId, project, source, fetchErrors });
+      const run = runProductionImport({ db, userId, project, source, fetchErrors, chatFetch: deps.fetchImpl });
       run.catch((err) => console.warn(`[import] ${source} import failed:`, err.message));
       if (req.query.wait === '1') res.json(await run);
       else res.status(202).json({ started: true });

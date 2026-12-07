@@ -19,8 +19,19 @@ import { searchLibrary } from '../library/library.js';
 import { redact } from '../security/redact.js';
 import { runImport, type ImportResult } from './runner.js';
 import type { RawItem } from './types.js';
+import { deliverChatAlerts } from '../chat/notify.js';
 
-export type ProductionSource = 'supabase' | 'vercel' | 'stripe' | 'github_actions' | 'email';
+export type ProductionSource =
+  | 'supabase'
+  | 'vercel'
+  | 'stripe'
+  | 'github_actions'
+  | 'email'
+  | 'clerk'
+  | 'resend'
+  | 'ai_models'
+  | 'firebase'
+  | 'cloudflare';
 
 export const SOURCE_LABEL: Record<ProductionSource, string> = {
   supabase: 'Supabase',
@@ -28,6 +39,11 @@ export const SOURCE_LABEL: Record<ProductionSource, string> = {
   stripe: 'Stripe',
   github_actions: 'GitHub Actions',
   email: 'An alert email',
+  clerk: 'Clerk',
+  resend: 'Resend',
+  ai_models: 'The AI model check',
+  firebase: 'Firebase',
+  cloudflare: 'Cloudflare',
 };
 
 export interface ProdError {
@@ -73,6 +89,8 @@ export async function runProductionImport(opts: {
   project: Project;
   source: ProductionSource;
   fetchErrors: () => Promise<ProdError[]>;
+  /** Used to post alerts to Slack/Discord (tests pass a fake). */
+  chatFetch?: typeof fetch;
 }): Promise<ProductionImportResult> {
   const { db, userId, project, source } = opts;
   const label = SOURCE_LABEL[source];
@@ -142,6 +160,9 @@ export async function runProductionImport(opts: {
       return unmatched;
     },
   });
+  if (linked.length || library.length) {
+    await deliverChatAlerts(db, userId, opts.chatFetch).catch((err) => console.warn('[chat] alert delivery failed:', err.message));
+  }
   return { ...result, linked, library };
 }
 

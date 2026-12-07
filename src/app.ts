@@ -1,4 +1,7 @@
 import path from 'node:path';
+import { readChatState } from './chat/connections.js';
+import { finishSlackInstall, handleSlackEvent, verifySlack } from './chat/slack.js';
+import { finishDiscordInstall, handleDiscordInteraction, verifyDiscord } from './chat/discord.js';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import express, { type Express } from 'express';
@@ -127,6 +130,54 @@ export function createApp(deps: AppDeps): Express {
       res.status(500).json({ error: 'Could not process the email' });
     }
   });
+
+  // Slack Events API: "fixed it" messages in threads.
+  app.post('/webhooks/slack/events', limitBy(limiter, 'webhook-ip', { max: 600 }, ip), express.raw({ type: '*/*', limit: '1mb' }), async (req, res) => {
+    const secret = process.env.SLACK_SIGNING_SECRET?.trim();
+    const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
+    if (!secret || !verifySlack(secret, req.headers, raw)) return void res.status(401).json({ error: 'Bad signature' });
+    let body: any;
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      return void res.status(400).json({ error: 'Bad JSON' });
+    }
+    const out = handleSlackEvent(deps.db, body, deps.fetchImpl);
+    res.json(out.reply);
+    // Slack retries if we take more than 3 seconds, so the slow part runs after replying.
+    if (out.later && !req.headers['x-slack-retry-num']) out.later().catch((err) => console.warn('[slack] could not save a fix:', err.message));
+  });
+
+  // Discord interactions: the "Save fix to DejaFixed" message command.
+  app.post('/webhooks/discord/interactions', limitBy(limiter, 'webhook-ip', { max: 600 }, ip), express.raw({ type: '*/*', limit: '1mb' }), async (req, res) => {
+    const key = process.env.DISCORD_PUBLIC_KEY?.trim();
+    const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
+    if (!key || !verifyDiscord(key, req.headers, raw)) return void res.status(401).send('invalid request signature');
+    try {
+      res.json(await handleDiscordInteraction(deps.db, JSON.parse(raw)));
+    } catch (err) {
+      console.warn('[discord] interaction failed:', (err as Error).message);
+      res.json({ type: 4, data: { content: 'Something went wrong saving that fix. Try again in a minute.', flags: 64 } });
+    }
+  });
+
+  // Slack and Discord send the browser back here after "Add to Slack/Discord".
+  for (const provider of ['slack', 'discord'] as const) {
+    app.get(`/oauth/${provider}/callback`, limitBy(limiter, 'public-ip', LIMITS.publicPerIp, ip), async (req, res) => {
+      const code = typeof req.query.code === 'string' ? req.query.code : '';
+      const state = typeof req.query.state === 'string' ? req.query.state : '';
+      try {
+        const who = code && state ? readChatState(state, provider) : null;
+        if (!who) throw new Error('This link is invalid or expired.');
+        if (provider === 'slack') await finishSlackInstall(deps.db, who.userId, who.projectId, code, deps.fetchImpl);
+        else await finishDiscordInstall(deps.db, who.userId, who.projectId, code, deps.fetchImpl);
+        res.redirect(`/#/integrations?${provider}=connected`);
+      } catch (err) {
+        console.warn(`[${provider}] connect failed:`, (err as Error).message);
+        res.redirect(`/#/integrations?${provider}=failed`);
+      }
+    });
+  }
 
   // Weekly digest unsubscribe links.
   app.use('/unsubscribe', limitBy(limiter, 'public-ip', LIMITS.publicPerIp, ip));

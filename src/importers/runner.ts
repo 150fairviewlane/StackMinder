@@ -9,7 +9,20 @@ import type { RawItem, RawKind } from './types.js';
 import { scheduleEmbedding } from '../search/semantic.js';
 import { redact } from '../security/redact.js';
 
-export type ImportSource = 'github' | 'lovable' | 'sentry' | 'supabase' | 'vercel' | 'stripe' | 'github_actions' | 'email';
+export type ImportSource =
+  | 'github'
+  | 'lovable'
+  | 'sentry'
+  | 'supabase'
+  | 'vercel'
+  | 'stripe'
+  | 'github_actions'
+  | 'email'
+  | 'clerk'
+  | 'resend'
+  | 'ai_models'
+  | 'firebase'
+  | 'cloudflare';
 
 const LESSON_SOURCE: Record<RawKind, string> = {
   commit: 'github',

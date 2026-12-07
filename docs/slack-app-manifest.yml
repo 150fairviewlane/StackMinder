@@ -1,0 +1,33 @@
+# Slack app for DejaFixed's one-tap "Add to Slack".
+# At https://api.slack.com/apps choose "Create New App" > "From a manifest",
+# paste this, and replace YOUR-APP with your published address.
+# Then copy Client ID, Client Secret and Signing Secret (Basic Information)
+# into SLACK_CLIENT_ID, SLACK_CLIENT_SECRET and SLACK_SIGNING_SECRET.
+# To let anyone (not just your own workspace) connect, turn on
+# "Manage Distribution" > "Activate Public Distribution".
+display_information:
+  name: DejaFixed
+  description: Live errors with a known fix, and fixes saved when someone says "fixed it".
+  background_color: "#16181d"
+features:
+  bot_user:
+    display_name: DejaFixed
+    always_online: false
+oauth_config:
+  redirect_urls:
+    - https://YOUR-APP/oauth/slack/callback
+  scopes:
+    bot:
+      - incoming-webhook
+      - chat:write
+      - channels:history
+      - groups:history
+settings:
+  event_subscriptions:
+    request_url: https://YOUR-APP/webhooks/slack/events
+    bot_events:
+      - message.channels
+      - message.groups
+  org_deploy_enabled: false
+  socket_mode_enabled: false
+  token_rotation_enabled: false

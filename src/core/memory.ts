@@ -25,6 +25,8 @@ export interface Project {
   stripe_watch?: boolean;
   actions_watch?: boolean;
   inbox_token?: string | null;
+  /** Settings for the newer live sources (see WatchSettings in importers/sources.ts). */
+  watch_settings?: Record<string, unknown> | null;
   created_at: string;
   /** Set when the project is shared with a team. */
   team_id?: string | null;
@@ -101,7 +103,7 @@ async function userPlan(tx: Tx, userId: string): Promise<string> {
 
 export async function listProjects(tx: Tx): Promise<Project[]> {
   const r = await tx.query(
-    `select p.id, p.name, p.description, p.github_repo, p.lovable_project_id, p.sentry_org, p.sentry_project, p.supabase_project_ref, p.vercel_project, p.vercel_team, p.stripe_watch, p.actions_watch, p.inbox_token, p.created_at,
+    `select p.id, p.name, p.description, p.github_repo, p.lovable_project_id, p.sentry_org, p.sentry_project, p.supabase_project_ref, p.vercel_project, p.vercel_team, p.stripe_watch, p.actions_watch, p.inbox_token, p.watch_settings, p.created_at,
             p.team_id, t.name as team_name, p.user_id = auth.uid() as is_owner, p.auto_sync, p.auto_push_file, p.last_auto_sync_at
        from projects p left join teams t on t.id = p.team_id
       where not p.archived order by p.created_at`,
@@ -115,7 +117,7 @@ export async function findProject(tx: Tx, ref: string | null | undefined): Promi
   const trimmed = ref.trim();
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(trimmed);
   const r = await tx.query(
-    `select p.id, p.name, p.description, p.github_repo, p.lovable_project_id, p.sentry_org, p.sentry_project, p.supabase_project_ref, p.vercel_project, p.vercel_team, p.stripe_watch, p.actions_watch, p.inbox_token, p.created_at,
+    `select p.id, p.name, p.description, p.github_repo, p.lovable_project_id, p.sentry_org, p.sentry_project, p.supabase_project_ref, p.vercel_project, p.vercel_team, p.stripe_watch, p.actions_watch, p.inbox_token, p.watch_settings, p.created_at,
             p.team_id, t.name as team_name, p.user_id = auth.uid() as is_owner, p.auto_sync, p.auto_push_file, p.last_auto_sync_at
        from projects p left join teams t on t.id = p.team_id
       where ${isUuid ? 'p.id = $1::uuid' : 'lower(p.name) = lower($1)'}
