@@ -1051,5 +1051,18 @@ alter table public.integration_secrets add constraint integration_secrets_provid
                       'clerk', 'resend', 'openai', 'anthropic', 'firebase', 'cloudflare',
                       'netlify', 'render', 'railway', 'posthog'));
 
-insert into public.schema_version (id, version) values (1, 7)
+-- Product analytics (Run 10): a few dashboard events with no free text.
+-- Server-side only (no grants): the report shows totals to ADMIN_EMAILS only.
+-- Deleted after 180 days by the daily job.
+create table if not exists public.product_events (
+  id bigint generated always as identity primary key,
+  user_id uuid references auth.users (id) on delete cascade,
+  name text not null check (name ~ '^[a-z_]{2,40}$'),
+  value text check (value is null or value ~ '^[a-z0-9_-]{1,40}$'),
+  created_at timestamptz not null default now()
+);
+create index if not exists product_events_time on public.product_events (created_at);
+alter table public.product_events enable row level security;
+
+insert into public.schema_version (id, version) values (1, 8)
   on conflict (id) do update set version = excluded.version, applied_at = now();

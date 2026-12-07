@@ -51,7 +51,7 @@ export interface Ctx {
   fetch: typeof fetch;
 }
 
-export const EXPECTED_SCHEMA_VERSION = 7;
+export const EXPECTED_SCHEMA_VERSION = 8;
 export const EXPECTED_TOOLS = ['check_playbook', 'find_similar_error', 'get_project_context', 'list_projects', 'list_rules', 'mark_fix_outcome', 'report_playbook_use', 'save_lesson', 'save_rule'];
 
 const pass = (detail: string): Outcome => ({ status: 'pass', detail });
@@ -227,7 +227,7 @@ const appChecks: Check[] = [
         const noRls = (await client.query(
           `select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
             where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity
-              and c.relname in ('lessons','rules','projects','alerts','api_keys','integration_secrets','public_playbooks')`,
+              and c.relname in ('lessons','rules','projects','alerts','api_keys','integration_secrets','public_playbooks','product_events')`,
         )).rows.map((r) => r.relname);
         const problems = [
           v !== EXPECTED_SCHEMA_VERSION ? `schema version ${v ?? 'missing'} (expected ${EXPECTED_SCHEMA_VERSION}; restart the app to apply it)` : '',

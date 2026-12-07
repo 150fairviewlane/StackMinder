@@ -118,3 +118,9 @@ dialog form,dialog .dlg{padding:22px;display:flex;flex-direction:column;gap:14px
 .public-foot{max-width:860px;margin:32px auto;padding:0 20px 32px}
 .progress { height: 6px; background: #E0E7FF; border-radius: 3px; overflow: hidden; }
 .progress span { display: block; height: 100%; background: #4F46E5; border-radius: 3px; transition: width .3s; }
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--line, #E5E7EB); border-radius: 12px; }
+table.data { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.data th, table.data td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line, #E5E7EB); white-space: nowrap; }
+table.data th { background: #F8FAFC; font-weight: 600; }
+table.data tr:last-child td { border-bottom: 0; }
+.funnel-row { display: grid; gap: 4px; }

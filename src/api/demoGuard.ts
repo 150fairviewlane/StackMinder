@@ -46,7 +46,8 @@ export function demoGuard(req: Request, res: Response, next: NextFunction) {
  * save your own"), and the account is reset every night anyway.
  */
 export function readOnlyDemoGuard(req: Request, res: Response, next: NextFunction) {
-  if (req.user?.demo && req.method !== 'GET' && req.method !== 'HEAD') {
+  // Anonymous product events (no person attached) are the one thing the demo may send.
+  if (req.user?.demo && req.method !== 'GET' && req.method !== 'HEAD' && !(req.method === 'POST' && req.path === '/events')) {
     res.status(403).json({ error: 'This is a look-only demo. Sign up free to save your own fixes and rules.', demo: true });
     return;
   }

@@ -54,6 +54,7 @@ import { buildDigest } from '../alerts/digest.js';
 import { buildContextPack, packLessons } from '../packs/contextPack.js';
 import { openLessonsPullRequest, renderManagedBlock, TARGET_FILES } from '../packs/pushMode.js';
 import { withService } from '../db.js';
+import { EVENTS, isAdmin, productReport, trackEvent } from '../analytics/product.js';
 import { isSafePosthogHost } from '../importers/posthog.js';
 import { HOOK_SERVICES, hookUrls, newHookToken, UPTIMEROBOT_TEMPLATE } from '../importers/hooks.js';
 import { FIX_LADDER, STANDARD_INSTRUCTION, STRONG_INSTRUCTION, toolSetups } from '../setup/instructions.js';
@@ -170,6 +171,7 @@ export function apiRouter(deps: ApiDeps): Router {
         usage: counts,
         teams: (await listTeams(tx)).map((t) => ({ id: t.id, name: t.name, role: t.role })),
         integrations: await connectedProviders(db, userId),
+        is_admin: isAdmin(req.user!.email ?? profile?.email),
       };
     }),
   );
@@ -623,6 +625,31 @@ export function apiRouter(deps: ApiDeps): Router {
     ).rows[0];
     return { ...s, repeat_bugs_stopped: s.answered + s.live, repeat_bugs_stopped_30: s.answered_30 + s.live_30 };
   }));
+
+  // --- Product analytics ----------------------------------------------------
+  // A few dashboard events (allow-listed names and values only, no text).
+  r.post('/events', async (req, res, next) => {
+    try {
+      const b = z.object({ name: z.string().max(40), props: z.record(z.string(), z.unknown()).optional() }).parse(req.body);
+      if (!EVENTS[b.name]) throw new HttpError(400, 'Unknown event.');
+      await trackEvent(db, req.user!.id, b.name, b.props ?? {});
+      res.status(204).end();
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Totals for whoever runs StackMinder (ADMIN_EMAILS). Never lists people.
+  r.get('/admin/analytics', async (req, res, next) => {
+    try {
+      const email = req.user!.email ?? (await db.query(`select email from profiles where id = $1`, [req.user!.id])).rows[0]?.email;
+      if (req.user!.demo || !isAdmin(email)) throw new HttpError(404, 'Not found.');
+      const days = Number(req.query.days ?? 30);
+      res.set('Cache-Control', 'no-store').json(await productReport(db, { days: Number.isFinite(days) ? days : 30 }));
+    } catch (err) {
+      next(err);
+    }
+  });
 
   // --- Alerts and digest ---------------------------------------------------
   r.get('/alerts', asUser(db, async (_req, _res, tx) => ({ alerts: await openAlerts(tx) })));

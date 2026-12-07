@@ -51,6 +51,12 @@ function toast(msg) {
   toast.t = setTimeout(() => ($toast.hidden = true), 3200);
 }
 
+/** Count a product event (no text, no person details). Never gets in the way. */
+function track(name, props) {
+  if (!token) return;
+  fetch('/api/events', { method: 'POST', keepalive: true, headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ name, props }) }).catch(() => {});
+}
+
 async function api(path, opts = {}) {
   const res = await fetch('/api' + path, {
     method: opts.method || 'GET',
@@ -157,6 +163,7 @@ async function boot() {
     sessionStorage.setItem('dfx-demo', '1');
     token = 'demo';
     history.replaceState(null, '', '/#/');
+    track('demo_opened');
   }
   window.addEventListener('hashchange', route);
   route();
@@ -169,7 +176,7 @@ function demoBanner() {
   if (bar) return;
   bar = h('div.demo-banner', { id: 'demo-banner', role: 'status' },
     h('span', h('b', 'You are looking at a demo account. '), cfg?.demoReadOnly ? 'Look around: nothing you do here is saved.' : 'Sample projects, fixes and rules.'),
-    h('button.btn.primary.small', { onclick: () => signOut() }, 'Sign up free'));
+    h('button.btn.primary.small', { onclick: () => { track('demo_signup_clicked'); signOut(); } }, 'Sign up free'));
   $app.before(bar);
 }
 
@@ -238,6 +245,7 @@ const routes = {
   team: renderTeam,
   join: renderJoin,
   account: renderAccount,
+  admin: renderAdmin,
 };
 
 async function route() {
@@ -254,6 +262,7 @@ async function route() {
   loading();
   try {
     me = await api('/me');
+    if (me.is_admin && !$nav.querySelector('[data-route="admin"]')) $nav.append(h('a', { href: '#/admin', 'data-route': 'admin' }, 'Insights'));
     const pendingRef = localStorage.getItem('sm_ref');
     if (pendingRef && token !== 'demo') {
       localStorage.removeItem('sm_ref');
@@ -267,6 +276,7 @@ async function route() {
         try {
           const r = await api(`/public-playbooks/${pendingCopy}/copy`, { method: 'POST', body: {} });
           toast(`Playbook copied: ${r.added} new rule${r.added === 1 ? '' : 's'} added`);
+          track('playbook_copied');
           if (name !== 'playbook') { location.hash = '#/playbook'; return; }
         } catch (err) { showError(err); }
       }
@@ -332,6 +342,7 @@ function savesCardDialog() {
   const make = async () => {
     try {
       const r = await api('/share-cards', { method: 'POST', body: { month: month.value, name: name.value.trim() || null } });
+      track('saves_card_made');
       const text = `My AI coding agents didn't repeat ${r.stats.stopped} bug${r.stats.stopped === 1 ? '' : 's'} they'd already fixed this month, thanks to StackMinder.`;
       const download = async (url, file) => {
         const blob = await fetch(url).then((x) => x.blob());
@@ -376,6 +387,7 @@ function renderOnboarding(o) {
   if (o.done) {
     // One "you're set up" card, then the list goes away for good.
     if (localStorage.getItem('sm-onboarding-celebrated') === '1') return null;
+    if (!localStorage.getItem('sm-onboarding-finished')) { localStorage.setItem('sm-onboarding-finished', '1'); track('onboarding_finished'); }
     const done = h('section.card.brand.stack',
       h('div.spread', h('h3', 'You\'re set up'), h('button.btn.small', { onclick: () => { localStorage.setItem('sm-onboarding-celebrated', '1'); done.remove(); } }, 'Got it')),
       h('p.small', 'Your AI tools now check your memory before fixing an error, and save what worked. Every repeat bug they skip shows up here.'),
@@ -392,11 +404,11 @@ function renderOnboarding(o) {
   const go = (s) => (e) => { if (s.key === 'project') { e.preventDefault(); newProject(); } };
   const picker = next?.key === 'connected' && !tool
     ? h('div.stack', { style: 'gap:6px' }, h('p.small', h('b', 'Which tool do you build with?')),
-      h('div.row', TOOL_CHOICES.map(([id, name]) => h('button.btn.small', { onclick: () => { localStorage.setItem('sm-tool', id); location.hash = `#/setup?tool=${id}`; } }, name))))
+      h('div.row', TOOL_CHOICES.map(([id, name]) => h('button.btn.small', { onclick: () => { localStorage.setItem('sm-tool', id); track('tool_picked', { tool: id }); location.hash = `#/setup?tool=${id}`; } }, name))))
     : null;
   const card = h('section.card.brand.stack',
     h('div.spread', h('h3', `Get set up: ${doneCount} of ${required.length} done`),
-      h('button.btn.small', { onclick: () => { localStorage.setItem('dfx-onboarding-hidden', '1'); card.remove(); } }, 'Hide')),
+      h('button.btn.small', { onclick: () => { localStorage.setItem('dfx-onboarding-hidden', '1'); track('onboarding_hidden'); card.remove(); } }, 'Hide')),
     h('div.progress', { role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(required.length), 'aria-valuenow': String(doneCount) },
       h('span', { style: `width:${Math.round((doneCount / required.length) * 100)}%` })),
     h('ol.checklist', o.steps.filter((s) => !s.optional).map((s) => h('li', { class: s.done ? 'done' : s === next ? 'next' : '' },
@@ -636,7 +648,7 @@ function hooksCard(p) {
       try { showUrls(await api(`/projects/${p.id}/hooks?rotate=1`, { method: 'POST' })); toast('New addresses made'); } catch (err) { showError(err); }
     } }, 'Make new addresses'));
   show(out, h('button.btn', { onclick: async () => {
-    try { showUrls(await api(`/projects/${p.id}/hooks`, { method: 'POST' })); } catch (err) { showError(err); }
+    try { showUrls(await api(`/projects/${p.id}/hooks`, { method: 'POST' })); track('hooks_shown'); } catch (err) { showError(err); }
   } }, 'Show this project\'s addresses'));
   return h('div.card.soft', h('h3', 'Uptime alerts and user bug reports'),
     h('p.small', 'Let Better Stack, UptimeRobot, Crisp, Intercom or a Tally form tell StackMinder when something breaks or a user reports a bug. Each gets its own address; nothing to install.'), out);
@@ -975,6 +987,7 @@ function publishSection(pub, projects, ruleCount) {
       (close) => [h('button.btn.primary', { onclick: async () => {
         try {
           const r = await api('/public-playbooks', { method: 'POST', body: { title: title.value, summary: summary.value || null, author_name: author.value || null, project_id: scope.value || null } });
+          track('playbook_published');
           close(); await copy(r.playbook.url, 'Published. Link copied'); renderPlaybook();
         } catch (err) { showError(err); }
       } }, 'Publish')]);
@@ -1030,7 +1043,7 @@ async function renderSetup() {
   const useKey = renderSetup.useKey || (renderSetup.useKey = {});
 
   const draw = () => {
-    tabs.replaceChildren(...setup.tools.map((t) => h('button', { class: t.id === current ? 'on' : '', onclick: () => { current = t.id; localStorage.setItem('sm-tool', t.id); draw(); } }, t.name)));
+    tabs.replaceChildren(...setup.tools.map((t) => h('button', { class: t.id === current ? 'on' : '', onclick: () => { current = t.id; localStorage.setItem('sm-tool', t.id); track('setup_tab', { tool: t.id }); draw(); } }, t.name)));
     const t = setup.tools.find((x) => x.id === current);
     const fresh = newKeys[t.id];
     const keyText = fresh ? (t.usesUrlKey ? fresh.mcp_url_with_key : fresh.key) : null;
@@ -1401,3 +1414,42 @@ function deleteAccountDialog() {
 }
 
 boot();
+
+
+// ---------------------------------------------------------------------------
+// Insights (only for ADMIN_EMAILS): totals, never people
+// ---------------------------------------------------------------------------
+
+async function renderAdmin() {
+  if (!me?.is_admin) return show($app, h('div.empty', 'Not found.'));
+  const days = Number(new URLSearchParams(location.hash.split('?')[1] || '').get('days')) || 30;
+  const r = await api(`/admin/analytics?days=${days}`);
+  const table = (head, rows) => h('div.table-wrap', h('table.data', h('thead', h('tr', head.map((x) => h('th', x)))), h('tbody', rows.length ? rows.map((row) => h('tr', row.map((c) => h('td', c ?? '')))) : h('tr', h('td', { colspan: head.length }, 'Nothing yet')))));
+  const hrs = (x) => (x == null ? 'n/a' : x < 1 ? `${Math.round(x * 60)} min` : x < 48 ? `${x} h` : `${Math.round(x / 24)} days`);
+  const SOURCE = { betterstack: 'Better Stack', uptimerobot: 'UptimeRobot', github_actions: 'GitHub Actions', ai_models: 'AI models', email: 'Alert inbox' };
+  const label = (x) => SOURCE[x] || x.charAt(0).toUpperCase() + x.slice(1);
+  const maxSaves = Math.max(1, ...r.weekly.map((w) => w.memory_saves + w.live_saves));
+  show($app,
+    h('div.spread', h('div.stack', { style: 'gap:6px' }, h('h1', 'Insights'), h('p.muted.small', 'Totals across everyone except the demo account. No one is listed by name or email.')),
+      h('div.row', [7, 30, 90].map((d) => h('a.btn.small', { class: d === days ? 'primary' : '', href: `#/admin?days=${d}` }, `${d} days`)))),
+    h('section.stack', h('h2', `Setup: ${r.signups} sign-up${r.signups === 1 ? '' : 's'} in the last ${r.days} days`),
+      h('div.card.stack', r.funnel.map((f) => h('div.funnel-row',
+        h('div.spread', h('span', f.label), h('b', `${f.people} (${f.percent}%)`)),
+        h('div.progress', h('span', { style: `width:${f.percent}%` })),
+        f.stuck_here ? h('span.tiny.muted', `${f.stuck_here} stopped here`) : null))),
+      h('p.small.muted', `Typical time from sign-up: connected a tool ${hrs(r.median_hours_to.connect)}, first agent check ${hrs(r.median_hours_to.first_check)}, first repeat bug stopped ${hrs(r.median_hours_to.first_save)}. ${r.playbook_people} set up a playbook.`)),
+    h('section.stack', h('h2', 'Saves per week'),
+      h('div.card.stack', r.weekly.map((w) => h('div.funnel-row',
+        h('div.spread', h('span.small', `Week of ${fmtDate(w.week)}`), h('span.small', `${w.memory_saves + w.live_saves} stopped, ${w.fixes_held} held, ${w.fixes_failed} failed, ${w.active_people} active`)),
+        h('div.progress', h('span', { style: `width:${Math.round(((w.memory_saves + w.live_saves) / maxSaves) * 100)}%` })))))),
+    h('div.grid',
+      h('section.stack', h('h2', 'AI tools in use'), table(['Tool', 'People', 'Checks'], r.tools.map((t) => [t.tool, t.people, t.checks]))),
+      h('section.stack', h('h2', 'Plans'), table(['Plan', 'People'], r.plans.map((p) => [p.plan, p.people])))),
+    h('section.stack', h('h2', 'Sources'),
+      h('p.small.muted', `${r.sources.webhook_projects} project${r.sources.webhook_projects === 1 ? '' : 's'} with uptime/bug-report addresses, ${r.sources.inbox_projects} with an alert inbox.`),
+      h('div.grid',
+        table(['Connected', 'People'], r.sources.connected.map((x) => [label(x.source), x.people])),
+        table(['Imports run', 'People', 'Runs', 'Failed'], r.sources.imports.map((x) => [label(x.source), x.people, x.runs, x.failed])))),
+    h('section.stack', h('h2', 'Dashboard events'), table(['Event', 'Detail', 'Times', 'People'], r.events.map((e) => [e.name.replace(/_/g, ' '), e.value || '', e.times, e.people]))),
+  );
+}

@@ -8,6 +8,7 @@
 //    Deployment or any cron service (works with autoscale, which sleeps).
 
 import crypto from 'node:crypto';
+import { pruneEvents } from './analytics/product.js';
 import type { Express } from 'express';
 import { config } from './config.js';
 import { withUser, type Db } from './db.js';
@@ -67,7 +68,8 @@ export function mountCron(app: Express, db: Db) {
     try {
       if (task === 'alerts') {
         const demo_reset = await resetPublicDemo(db).catch((err) => (console.warn('[demo]', err.message), false));
-        res.json({ ...(await runAlertsForAll(db)), embedded: await embedPendingLessons(db), demo_reset });
+        const events_pruned = await pruneEvents(db).catch(() => 0);
+        res.json({ ...(await runAlertsForAll(db)), embedded: await embedPendingLessons(db), demo_reset, events_pruned });
       }
       else if (task === 'digest') res.json(await sendWeeklyDigests(db));
       else if (task === 'autopilot') res.json({ synced: await runAutoSync(db), pushed: await runAutoPush(db) });
