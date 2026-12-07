@@ -20,6 +20,10 @@ const BLOCKED: [method: string, path: RegExp][] = [
   ['POST', /^\/share-cards/],
   ['POST', /^\/referrals/],
   ['POST', /^\/community/],
+  ['POST', /^\/public-playbooks/],
+  ['PATCH', /^\/public-playbooks/],
+  ['DELETE', /^\/public-playbooks/],
+  ['POST', /^\/badge/],
   ['POST', /^\/chat\//],
   ['PATCH', /^\/chat\//],
   ['DELETE', /^\/chat\//],
@@ -34,4 +38,27 @@ export function demoGuard(req: Request, res: Response, next: NextFunction) {
     return;
   }
   next();
+}
+
+/**
+ * DEMO_MODE=public: the demo is open to anyone on the live site, so it is
+ * look-only. Every change is refused (the dashboard says "Sign up free to
+ * save your own"), and the account is reset every night anyway.
+ */
+export function readOnlyDemoGuard(req: Request, res: Response, next: NextFunction) {
+  if (req.user?.demo && req.method !== 'GET' && req.method !== 'HEAD') {
+    res.status(403).json({ error: 'This is a look-only demo. Sign up free to save your own fixes and rules.', demo: true });
+    return;
+  }
+  next();
+}
+
+export type DemoMode = false | 'editable' | 'public';
+
+/** DEMO_MODE env: "public" = look-only demo for the live site; "true" = editable (local testing only). */
+export function demoModeFromEnv(v: string | undefined): DemoMode {
+  const s = (v ?? '').trim().toLowerCase();
+  if (s === 'public') return 'public';
+  if (s === 'true') return 'editable';
+  return false;
 }

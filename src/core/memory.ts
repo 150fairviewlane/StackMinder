@@ -63,7 +63,7 @@ export interface Lesson {
 
 export const RULE_CATEGORIES = ['stack', 'structure', 'naming', 'ui', 'integrations', 'workflow', 'testing', 'guardrail', 'general'] as const;
 export type RuleCategory = (typeof RULE_CATEGORIES)[number];
-export type RuleSource = 'manual' | 'agent' | 'starter' | 'import';
+export type RuleSource = 'manual' | 'agent' | 'starter' | 'import' | 'shared';
 
 /** Plain-language names for playbook sections, in the order agents see them. */
 export const CATEGORY_LABELS: Record<RuleCategory, string> = {

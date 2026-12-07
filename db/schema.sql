@@ -975,3 +975,58 @@ insert into public.schema_version (id, version) values (1, 5)
 -- ============================================================================
 insert into public.schema_version (id, version) values (1, 6)
   on conflict (id) do update set version = excluded.version, applied_at = now();
+
+-- ============================================================================
+-- Run 9 (Dec 2026): public playbooks, "Fixed by StackMinder" badge, more
+-- live sources (Netlify, Render, Railway, PostHog, uptime monitors, user
+-- bug reports from Crisp, Intercom and Tally).
+-- ============================================================================
+
+-- A playbook someone chose to publish: a frozen, scrubbed copy of their
+-- rules at the moment they pressed Publish (or Update). The public page and
+-- "Copy to my StackMinder" read only this copy, never the live rules.
+create table if not exists public.public_playbooks (
+  slug text primary key check (slug ~ '^[a-z0-9][a-z0-9-]{2,70}$'),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  title text not null check (length(title) between 3 and 80),
+  summary text check (summary is null or length(summary) <= 300),
+  author_name text check (author_name is null or length(author_name) <= 40),
+  scope_project_id uuid references public.projects (id) on delete set null,
+  rules jsonb not null default '[]'::jsonb,
+  rule_count int not null default 0,
+  copies int not null default 0,
+  views int not null default 0,
+  hidden boolean not null default false,
+  published_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists public_playbooks_user on public.public_playbooks (user_id);
+create index if not exists public_playbooks_popular on public.public_playbooks (copies desc) where not hidden;
+alter table public.public_playbooks enable row level security;
+drop policy if exists own_public_playbooks on public.public_playbooks;
+create policy own_public_playbooks on public.public_playbooks for all to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+grant select, insert, update, delete on public.public_playbooks to authenticated;
+
+-- Copies of a public playbook, so one person counts once.
+create table if not exists public.playbook_copies (
+  slug text not null references public.public_playbooks (slug) on delete cascade,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  copied_at timestamptz not null default now(),
+  primary key (slug, user_id)
+);
+alter table public.playbook_copies enable row level security;
+drop policy if exists own_playbook_copies on public.playbook_copies;
+create policy own_playbook_copies on public.playbook_copies for all to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+grant select, insert on public.playbook_copies to authenticated;
+
+-- Rules copied from someone else's public playbook.
+alter table public.rules drop constraint if exists rules_source_check;
+alter table public.rules add constraint rules_source_check check (source in ('manual', 'agent', 'starter', 'import', 'shared'));
+
+-- Badge: off unless the person turns it on (it shows a public count).
+alter table public.profiles add column if not exists badge_enabled boolean not null default false;
+
+insert into public.schema_version (id, version) values (1, 7)
+  on conflict (id) do update set version = excluded.version, applied_at = now();

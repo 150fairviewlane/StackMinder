@@ -19,6 +19,15 @@ import { deliverChatAlertsForAll } from './chat/notify.js';
 import { syncAllContributions } from './community/community.js';
 import { processReferralRewards } from './growth/referrals.js';
 import { stripeClient } from './billing/stripe.js';
+import { seedDemo } from './demo/seed.js';
+import { demoModeFromEnv } from './api/demoGuard.js';
+
+/** The public demo is reset once a day so visitors always see the same tidy account. */
+export async function resetPublicDemo(db: Db): Promise<boolean> {
+  if (demoModeFromEnv(process.env.DEMO_MODE) !== 'public') return false;
+  await seedDemo(db);
+  return true;
+}
 
 export async function runAlertsForAll(db: Db, now = new Date()) {
   const users = (await db.query(`select id from profiles`)).rows as { id: string }[];
@@ -56,7 +65,10 @@ export function mountCron(app: Express, db: Db) {
     }
     const task = String(req.query.task ?? '');
     try {
-      if (task === 'alerts') res.json({ ...(await runAlertsForAll(db)), embedded: await embedPendingLessons(db) });
+      if (task === 'alerts') {
+        const demo_reset = await resetPublicDemo(db).catch((err) => (console.warn('[demo]', err.message), false));
+        res.json({ ...(await runAlertsForAll(db)), embedded: await embedPendingLessons(db), demo_reset });
+      }
       else if (task === 'digest') res.json(await sendWeeklyDigests(db));
       else if (task === 'autopilot') res.json({ synced: await runAutoSync(db), pushed: await runAutoPush(db) });
       else res.status(400).json({ error: 'task must be alerts, digest or autopilot' });
@@ -68,7 +80,7 @@ export function mountCron(app: Express, db: Db) {
 }
 
 /** Hourly tick: alerts once a day, digest on Mondays from 13:00 UTC (8 or 9 AM Eastern). */
-export function startBackgroundJobs(db: Db) {
+export function startBackgroundJobs(db: Db, opts: { resetDemo?: boolean } = {}) {
   let lastAlertsDay = '';
   const tick = async () => {
     const now = new Date();
@@ -80,6 +92,7 @@ export function startBackgroundJobs(db: Db) {
         await runAutoSync(db, now);
         await runAutoPush(db, now); // each project at most once a week
         await runAlertsForAll(db, now);
+        if (opts.resetDemo) await resetPublicDemo(db).catch((err) => console.warn('[demo]', err.message));
       }
       if (now.getUTCDay() === 1 && now.getUTCHours() >= 13) await sendWeeklyDigests(db, now);
     } catch (err) {

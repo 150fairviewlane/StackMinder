@@ -261,6 +261,27 @@ export async function seedDemo(db: Db, userId = DEMO_USER_ID, now = new Date()):
       }
     }
 
+    // "Saves": repeat bugs answered from memory and playbook rules followed,
+    // spread over the last 4 weeks with a cluster in the last 5 days, so the
+    // Overview counter and the Saves card always show a lived-in month.
+    // (All through Replit, the demo's "healthy" tool, so Claude and Lovable
+    // stay the examples of a tool that checks memory now and then, or rarely.)
+    const SAVES: [tool: string, project: string, query: string][] = [
+      ['replit', 'Client Portal', 'StripeSignatureVerificationError: No signatures found matching the expected signature'],
+      ['replit', 'Postcard App', 'new row violates row-level security policy for table "orders"'],
+      ['replit', 'Sermon Notes', 'TypeError: Cannot read properties of undefined (reading \'map\')'],
+      ['replit', 'Client Portal', 'Error: Invalid API key provided: sk_test_****'],
+      ['replit', 'Postcard App', 'Failed to fetch: CORS policy blocked the request'],
+      ['replit', 'Sermon Notes', 'Hydration failed because the initial UI does not match'],
+    ];
+    for (let i = 0; i < 18; i++) {
+      const [tool, project, query] = SAVES[i % SAVES.length];
+      const daysAgo = i < 8 ? (i * 0.6) : 5 + (i - 8) * 2.2;
+      const at = new Date(now.getTime() - daysAgo * DAY - (i + 1) * 3_600_000);
+      await log(tool, project, 'find_similar_error', 'error', at, query, 1 + (i % 2));
+      if (i % 2 === 0) await log(tool, project, 'report_playbook_use', 'before_build', new Date(at.getTime() - 20 * 60_000), 'followed playbook', 1);
+    }
+
     return { projects: PROJECTS.length, lessons, rules: RULES.length, checkEvents };
   });
   await withService(db, async (tx) => {

@@ -25,6 +25,8 @@ import { runImport } from '../importers/runner.js';
 import { adoptLibraryFix, searchLibrary } from '../library/library.js';
 import { minBuilders, searchCommunity, setSharing } from '../community/community.js';
 import { createShareCard, currentMonth, MINUTES_PER_SAVE, monthStats } from '../growth/savesCard.js';
+import { copyPlaybook, MAX_PUBLIC_PLAYBOOKS, PlaybookError, publishPlaybook, updatePlaybook } from '../growth/publicPlaybooks.js';
+import { badgeCount, badgeSnippets } from '../growth/badge.js';
 import { claimReferral, ensureReferralCode, processReferralRewards, referralSummary } from '../growth/referrals.js';
 import { approve, AuthorizePageError, checkAuthorizeRequest, type MetadataFetcher } from '../auth/oauth.js';
 import { pickParams } from '../auth/oauthRoutes.js';
@@ -685,6 +687,86 @@ export function apiRouter(deps: ApiDeps): Router {
       const { share } = z.object({ share: z.boolean() }).parse(req.body);
       const shared = await setSharing(db, req.user!.id, share);
       res.json({ sharing: share, shared });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // --- Public playbooks ------------------------------------------------------
+  const pbErr = (err: unknown) => (err instanceof PlaybookError ? new HttpError(err.status, err.message) : err);
+  const pbSlug = z.string().regex(/^(starter-)?[a-z0-9][a-z0-9-]{2,70}$/);
+
+  r.get('/public-playbooks', asUser(db, async (_req, _res, tx) => {
+    const mine = (await tx.query(
+      `select slug, title, summary, author_name, scope_project_id, rule_count, copies, views, published_at, updated_at
+         from public_playbooks order by published_at desc`,
+    )).rows;
+    return { playbooks: mine.map((p) => ({ ...p, url: `${config.appUrl}/p/${p.slug}` })), max: MAX_PUBLIC_PLAYBOOKS };
+  }));
+
+  r.post('/public-playbooks', asUser(db, async (req, _res, tx, userId) => {
+    const b = z.object({
+      title: z.string().max(200),
+      summary: z.string().max(1000).nullable().optional(),
+      author_name: z.string().max(100).nullable().optional(),
+      project_id: uuid.nullable().optional(),
+    }).parse(req.body ?? {});
+    try {
+      const pb = await publishPlaybook(tx, userId, b);
+      return { playbook: { ...pb, url: `${config.appUrl}/p/${pb.slug}` } };
+    } catch (err) {
+      throw pbErr(err);
+    }
+  }));
+
+  r.patch('/public-playbooks/:slug', asUser(db, async (req, _res, tx) => {
+    const slug = pbSlug.parse(req.params.slug);
+    const b = z.object({
+      title: z.string().max(200).optional(),
+      summary: z.string().max(1000).nullable().optional(),
+      author_name: z.string().max(100).nullable().optional(),
+      refresh: z.boolean().optional(),
+    }).parse(req.body ?? {});
+    try {
+      return { playbook: await updatePlaybook(tx, slug, b) };
+    } catch (err) {
+      throw pbErr(err);
+    }
+  }));
+
+  r.delete('/public-playbooks/:slug', asUser(db, async (req, _res, tx) => {
+    const slug = pbSlug.parse(req.params.slug);
+    const r2 = await tx.query(`delete from public_playbooks where slug = $1`, [slug]);
+    if (!r2.rowCount) throw new HttpError(404, 'Playbook not found.');
+    return { ok: true };
+  }));
+
+  r.post('/public-playbooks/:slug/copy', asUser(db, async (req, _res, tx, userId) => {
+    const slug = pbSlug.parse(req.params.slug);
+    const { project_id } = scopeBody.parse(req.body ?? {});
+    try {
+      return await copyPlaybook(db, tx, userId, slug, project_id ?? null);
+    } catch (err) {
+      throw pbErr(err);
+    }
+  }));
+
+  // --- "Fixed by StackMinder" badge -------------------------------------------
+  r.get('/badge', async (req, res, next) => {
+    try {
+      const code = await ensureReferralCode(db, req.user!.id);
+      const p = (await db.query(`select badge_enabled from profiles where id = $1`, [req.user!.id])).rows[0];
+      res.json({ enabled: Boolean(p?.badge_enabled), count: p?.badge_enabled ? await badgeCount(db, code) : null, ...badgeSnippets(code) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  r.post('/badge', async (req, res, next) => {
+    try {
+      const { enabled } = z.object({ enabled: z.boolean() }).parse(req.body);
+      await db.query(`update profiles set badge_enabled = $2 where id = $1`, [req.user!.id, enabled]);
+      res.json({ enabled });
     } catch (err) {
       next(err);
     }

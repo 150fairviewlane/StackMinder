@@ -92,7 +92,7 @@ describe('alerts engine', () => {
     const app = createApp({ db });
     expect((await request(app).post('/internal/cron?task=alerts')).status).toBe(401);
     const r = await request(app).post('/internal/cron?task=alerts').set('Authorization', 'Bearer cron-secret-123');
-    expect(r.body).toEqual({ users: 1, added: 1, chat_sent: 0, embedded: 0 });
+    expect(r.body).toEqual({ users: 1, added: 1, chat_sent: 0, embedded: 0, demo_reset: false });
     expect(await runAlertsForAll(db)).toEqual({ users: 1, added: 0, chat_sent: 0 });
   });
 });

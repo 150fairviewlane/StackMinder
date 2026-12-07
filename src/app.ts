@@ -2,6 +2,8 @@ import path from 'node:path';
 import { HealthInputError, runHealthCheck } from './healthcheck/check.js';
 import { cardPng, cardSvg, getShareCard } from './growth/savesCard.js';
 import { shareCardPage } from './growth/sharePage.js';
+import { galleryPage, getPublicPlaybook, listPublicPlaybooks, playbookPage, sitemapXml } from './growth/publicPlaybooks.js';
+import { badgeCount, badgeSvg } from './growth/badge.js';
 import { readChatState } from './chat/connections.js';
 import { finishSlackInstall, handleSlackEvent, verifySlack } from './chat/slack.js';
 import { finishDiscordInstall, handleDiscordInteraction, verifyDiscord } from './chat/discord.js';
@@ -20,7 +22,7 @@ import type Stripe from 'stripe';
 import { handleStripeEvent, stripeClient } from './billing/stripe.js';
 import { LIMITS, RateLimiter, limitBy } from './security/rateLimit.js';
 import { securityHeaders } from './security/headers.js';
-import { demoGuard } from './api/demoGuard.js';
+import { demoGuard, readOnlyDemoGuard } from './api/demoGuard.js';
 import { mountUnsubscribe } from './alerts/unsubscribe.js';
 import crypto from 'node:crypto';
 import { mountOAuth } from './auth/oauthRoutes.js';
@@ -31,8 +33,12 @@ export interface AppDeps {
   db: Db;
   /** Checks a dashboard sign-in token. Defaults to asking Supabase. */
   verifyToken?: TokenVerifier;
-  /** Lets anyone open the dashboard as the demo user. Never turn on in production. */
-  demoMode?: boolean;
+  /**
+   * Lets anyone open the dashboard as the demo user. true / 'editable' =
+   * changes allowed (local testing only); 'public' = look-only, safe on the
+   * live site.
+   */
+  demoMode?: boolean | 'editable' | 'public';
   /** Used for GitHub, Lovable and Sentry calls (tests pass a fake). */
   fetchImpl?: typeof fetch;
   /** Opens an MCP client to Lovable for a user (tests pass a fake). */
@@ -224,6 +230,43 @@ export function createApp(deps: AppDeps): Express {
     res.set('Cache-Control', 'public, max-age=300').type('html').send(shareCardPage(card, config.appUrl));
   });
 
+  // Public playbooks (search-engine friendly pages), sitemap and robots.txt.
+  app.get('/p', limitBy(limiter, 'public-ip', LIMITS.publicPerIp, ip), async (_req, res, next) => {
+    try {
+      res.set('Cache-Control', 'public, max-age=300').type('html').send(galleryPage(await listPublicPlaybooks(deps.db), config.appUrl));
+    } catch (err) {
+      next(err);
+    }
+  });
+  app.get(/^\/p\/((?:starter-)?[a-z0-9][a-z0-9-]{2,70})$/, limitBy(limiter, 'public-ip', LIMITS.publicPerIp, ip), async (req, res, next) => {
+    try {
+      const slug = (req.params as unknown as string[])[0];
+      const pb = await getPublicPlaybook(deps.db, slug);
+      if (!pb) return void res.status(404).type('html').send('<!doctype html><title>Not found</title><p>This playbook is not published (any more). <a href="/p">See all playbooks</a>.</p>');
+      if (!pb.official) await deps.db.query(`update public_playbooks set views = views + 1 where slug = $1`, [slug]).catch(() => {});
+      res.set('Cache-Control', 'public, max-age=300').type('html').send(playbookPage(pb, config.appUrl));
+    } catch (err) {
+      next(err);
+    }
+  });
+  app.get('/sitemap.xml', limitBy(limiter, 'public-ip', LIMITS.publicPerIp, ip), async (_req, res, next) => {
+    try {
+      res.set('Cache-Control', 'public, max-age=3600').type('application/xml').send(await sitemapXml(deps.db, config.appUrl));
+    } catch (err) {
+      next(err);
+    }
+  });
+  app.get('/robots.txt', (_req, res) => {
+    res.type('text/plain').send(`User-agent: *\nAllow: /$\nAllow: /p\nAllow: /check\nAllow: /s/\nAllow: /privacy\nAllow: /terms\nDisallow: /api/\nDisallow: /mcp\nDisallow: /oauth/\nDisallow: /internal/\nSitemap: ${config.appUrl}/sitemap.xml\n`);
+  });
+
+  // "Fixed by StackMinder" badge image (no number unless the person turned it on).
+  app.get(/^\/badge(?:\/([a-z0-9]{6,16}))?\.svg$/, limitBy(limiter, 'card-ip', { max: 300 }, ip), async (req, res) => {
+    const code = (req.params as unknown as string[])[0];
+    const count = code ? await badgeCount(deps.db, code).catch(() => null) : null;
+    res.set('Cache-Control', 'public, max-age=3600').type('image/svg+xml').send(badgeSvg(count, req.query.style === 'dark' ? 'dark' : 'light'));
+  });
+
   // Weekly digest unsubscribe links.
   app.use('/unsubscribe', limitBy(limiter, 'public-ip', LIMITS.publicPerIp, ip));
   mountUnsubscribe(app, deps.db);
@@ -250,6 +293,7 @@ export function createApp(deps: AppDeps): Express {
       supabaseUrl: config.supabaseUrl ?? null,
       supabaseAnonKey: config.supabaseAnonKey ?? null,
       demoMode: Boolean(deps.demoMode),
+      demoReadOnly: deps.demoMode === 'public',
       appUrl: config.appUrl,
     });
   });
@@ -259,11 +303,11 @@ export function createApp(deps: AppDeps): Express {
     '/api',
     limitBy(limiter, 'api-ip', LIMITS.apiPerIp, ip),
     express.json({ limit: '1mb' }),
-    requireUser(deps.verifyToken ?? supabaseVerifier(), { demoMode: deps.demoMode }),
+    requireUser(deps.verifyToken ?? supabaseVerifier(), { demoMode: Boolean(deps.demoMode) }),
     limitBy(limiter, 'api-user', LIMITS.apiPerUser, (req) => req.user?.id),
     limitBy(limiter, 'heavy-user', LIMITS.heavyPerUser, (req) =>
       req.method === 'POST' && (/^\/projects\/[^/]+\/(import|push)/.test(req.path) || /^\/teams\/[^/]+\/invites$/.test(req.path)) ? req.user?.id : undefined),
-    demoGuard,
+    deps.demoMode === 'public' ? readOnlyDemoGuard : demoGuard,
     apiRouter({ db: deps.db, fetchImpl: deps.fetchImpl, lovableClient: deps.lovableClient, stripe: deps.stripe, drafter: deps.drafter, metadataFetcher: deps.metadataFetcher }),
     apiErrorHandler,
   );
@@ -288,7 +332,7 @@ export function createApp(deps: AppDeps): Express {
     res.sendFile(require.resolve(f));
   });
   app.use(express.static(PUBLIC_DIR, { extensions: ['html'], maxAge: '5m' }));
-  app.get(/^\/(?!api|mcp|vendor|internal|oauth|webhooks|unsubscribe|public\/|s\/|\.well-known).*/, (_req, res) => res.sendFile(path.join(PUBLIC_DIR, 'index.html')));
+  app.get(/^\/(?!api|mcp|vendor|internal|oauth|webhooks|unsubscribe|public\/|s\/|p\/|badge|\.well-known).*/, (_req, res) => res.sendFile(path.join(PUBLIC_DIR, 'index.html')));
 
   return app;
 }

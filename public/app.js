@@ -135,6 +135,9 @@ async function boot() {
   // Invite links (?ref=CODE): remember the code until the person signs in.
   const ref = new URLSearchParams(location.search).get('ref');
   if (ref && /^[a-z0-9]{6,16}$/i.test(ref)) localStorage.setItem('sm_ref', ref.toLowerCase());
+  // "Copy to my StackMinder" on a public playbook page (/?copy=<slug>).
+  const copySlug = new URLSearchParams(location.search).get('copy');
+  if (copySlug && /^(starter-)?[a-z0-9][a-z0-9-]{2,70}$/.test(copySlug)) localStorage.setItem('sm_copy', copySlug);
   cfg = await fetch('/api/config').then((r) => r.json());
   if (cfg.supabaseUrl && cfg.supabaseAnonKey && window.supabase) {
     supabase = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
@@ -149,8 +152,25 @@ async function boot() {
     });
   }
   if (!token && sessionStorage.getItem('dfx-demo') === '1' && cfg.demoMode) token = 'demo';
+  // /demo (or #/demo) opens the demo straight away, so a landing page can link to it.
+  if (cfg.demoMode && !token && (location.pathname === '/demo' || location.hash.startsWith('#/demo'))) {
+    sessionStorage.setItem('dfx-demo', '1');
+    token = 'demo';
+    history.replaceState(null, '', '/#/');
+  }
   window.addEventListener('hashchange', route);
   route();
+}
+
+// A strip at the top while someone is looking around the demo account.
+function demoBanner() {
+  let bar = document.getElementById('demo-banner');
+  if (token !== 'demo') { bar?.remove(); return; }
+  if (bar) return;
+  bar = h('div.demo-banner', { id: 'demo-banner', role: 'status' },
+    h('span', h('b', 'You are looking at a demo account. '), cfg?.demoReadOnly ? 'Look around: nothing you do here is saved.' : 'Sample projects, fixes and rules.'),
+    h('button.btn.primary.small', { onclick: () => signOut() }, 'Sign up free'));
+  $app.before(bar);
 }
 
 async function signOut(reload = true) {
@@ -188,6 +208,7 @@ function renderSignIn() {
   show($app, 
     h('div.signin.stack',
       h('h1', 'Sign in to StackMinder'),
+      localStorage.getItem('sm_copy') ? h('div.card.soft', h('b', 'Almost there. '), 'Sign in (or sign up free) and the playbook you picked is copied into your StackMinder.') : null,
       h('p.lead', 'One shared memory for every AI tool you build with. Never fix the same bug twice.'),
       h('form.stack', { onsubmit: send }, h('label', 'Email', email), sendBtn),
       codeRow,
@@ -223,6 +244,7 @@ async function route() {
   if (location.hash.startsWith('#/join?token=')) localStorage.setItem('dfx-join', location.hash.split('token=')[1]);
   if (!token) return renderSignIn();
   $nav.hidden = false;
+  demoBanner();
   const [, rawName = '', arg] = (location.hash || '#/').split('/');
   const name = rawName.split('?')[0];
   // An invite link opened before signing in: continue it now.
@@ -236,6 +258,18 @@ async function route() {
     if (pendingRef && token !== 'demo') {
       localStorage.removeItem('sm_ref');
       api('/referrals/claim', { method: 'POST', body: { code: pendingRef } }).then((r) => toast(r?.welcome_until ? `Invite accepted. Your first month of Builder is free, until ${fmtDate(r.welcome_until)}.` : 'Invite accepted. Welcome!')).catch(() => {});
+    }
+    const pendingCopy = localStorage.getItem('sm_copy');
+    if (pendingCopy) {
+      localStorage.removeItem('sm_copy');
+      if (token === 'demo') toast('Sign up free to copy playbooks into your own StackMinder.');
+      else {
+        try {
+          const r = await api(`/public-playbooks/${pendingCopy}/copy`, { method: 'POST', body: {} });
+          toast(`Playbook copied: ${r.added} new rule${r.added === 1 ? '' : 's'} added`);
+          if (name !== 'playbook') { location.hash = '#/playbook'; return; }
+        } catch (err) { showError(err); }
+      }
     }
     await (routes[name] || renderHome)(arg);
   } catch (err) {
@@ -706,7 +740,7 @@ async function pushLovable(p) {
 // Playbook (how you like things built, plus guardrails)
 // ---------------------------------------------------------------------------
 
-const SOURCE_LABEL = { manual: 'added by you', agent: 'saved by an AI tool', starter: 'from a starter', import: 'from your project' };
+const SOURCE_LABEL = { manual: 'added by you', agent: 'saved by an AI tool', starter: 'from a starter', import: 'from your project', shared: 'copied from a public playbook' };
 
 function sectionSelect(categories, value, withAuto) {
   return h('select',
@@ -807,7 +841,7 @@ function starterCard(s, projects) {
 }
 
 async function renderPlaybook() {
-  const [pb, { projects }] = await Promise.all([api('/playbook'), api('/projects')]);
+  const [pb, { projects }, pub] = await Promise.all([api('/playbook'), api('/projects'), api('/public-playbooks').catch(() => null)]);
   const names = Object.fromEntries(projects.map((p) => [p.id, p.name]));
   const rule = h('input', { type: 'text', placeholder: 'e.g. Use Tailwind for all styling' });
   const reason = h('input', { type: 'text', placeholder: 'Why (optional)' });
@@ -845,7 +879,40 @@ async function renderPlaybook() {
             const rs = pb.rules.filter((r) => r.category === c.id);
             return rs.length ? h('div.stack', { style: 'gap:10px' }, h('h3', c.label), rs.map(ruleRow)) : null;
           })),
+    pub ? publishSection(pub, projects, pb.rules.length) : null,
   );
+}
+
+// Publish the playbook as a public page anyone can read and copy.
+function publishSection(pub, projects, ruleCount) {
+  const mine = pub.playbooks.map((p) => h('div.lesson',
+    h('div.spread', h('a', { href: p.url, target: '_blank', rel: 'noopener' }, h('b', p.title)),
+      h('div.row', { style: 'gap:6px' },
+        h('button.btn.small', { onclick: () => copy(p.url, 'Link copied') }, 'Copy link'),
+        h('button.btn.small', { onclick: async () => { try { await api(`/public-playbooks/${p.slug}`, { method: 'PATCH', body: { refresh: true } }); toast('Public page updated with your current rules'); renderPlaybook(); } catch (err) { showError(err); } } }, 'Update'),
+        h('button.btn.small.danger', { onclick: async () => { try { await api(`/public-playbooks/${p.slug}`, { method: 'DELETE' }); toast('Unpublished'); renderPlaybook(); } catch (err) { showError(err); } } }, 'Unpublish'))),
+    h('p.tiny.muted', `${p.rule_count} rules · ${p.views} views · copied ${p.copies} time${p.copies === 1 ? '' : 's'} · updated ${ago(p.updated_at)}`)));
+  const open = () => {
+    const title = h('input', { type: 'text', placeholder: 'e.g. My Lovable + Supabase + Stripe setup', maxlength: 80 });
+    const summary = h('textarea', { rows: 2, maxlength: 300, placeholder: 'One or two lines: what kind of apps this is for' });
+    const author = h('input', { type: 'text', placeholder: 'First name (optional)', maxlength: 40, value: (me.profile?.display_name || '').split(' ')[0] });
+    const scope = projectSelect(projects, '', 'All-projects rules only');
+    dialog('Publish your playbook',
+      h('div.stack',
+        h('p.small', 'Anyone with the link can read it, and StackMinder users can copy it with one tap. We publish a copy of your rules as they are now (update it any time). Secrets, links to your apps and your project names are removed.'),
+        h('label', 'Title', title), h('label', 'Short description', summary), h('label', 'Shown as', author), h('label', 'Which rules', scope)),
+      (close) => [h('button.btn.primary', { onclick: async () => {
+        try {
+          const r = await api('/public-playbooks', { method: 'POST', body: { title: title.value, summary: summary.value || null, author_name: author.value || null, project_id: scope.value || null } });
+          close(); await copy(r.playbook.url, 'Published. Link copied'); renderPlaybook();
+        } catch (err) { showError(err); }
+      } }, 'Publish')]);
+  };
+  return h('section.stack', h('h2', 'Share your playbook'),
+    h('div.card.soft.stack',
+      h('p.small', 'Publish your playbook as a public page. Others can copy it into StackMinder in one tap, or paste it into AGENTS.md. ', h('a', { href: '/p', target: '_blank', rel: 'noopener' }, 'See published playbooks')),
+      mine.length ? mine : null,
+      pub.playbooks.length < pub.max ? h('div', h('button.btn.primary', { disabled: ruleCount < 3, onclick: open }, 'Publish my playbook'), ruleCount < 3 ? h('p.tiny.muted', 'Add at least 3 rules first.') : null) : h('p.tiny.muted', `You have published the most playbooks allowed (${pub.max}).`)));
 }
 
 // ---------------------------------------------------------------------------
@@ -1147,11 +1214,28 @@ async function renderJoin() {
       } }, 'Join the team'))));
 }
 
+function badgeCard(b, demo) {
+  const on = h('input', { type: 'checkbox', checked: b.enabled, disabled: demo });
+  const img = h('img', { src: `${b.image}?t=${Date.now()}`, alt: 'Fixed by StackMinder', height: 20 });
+  on.addEventListener('change', async () => {
+    try { await api('/badge', { method: 'POST', body: { enabled: on.checked } }); img.src = `${b.image}?t=${Date.now()}`; toast(on.checked ? 'Badge shows your count' : 'Badge shows no number'); }
+    catch (err) { on.checked = !on.checked; showError(err); }
+  });
+  return h('section.card.stack',
+    h('h2', '"Fixed by StackMinder" badge'),
+    h('p.small', 'Put it in your app\'s footer or your README. It links to your invite link, so anyone who joins from it counts as your invite.'),
+    h('div', img),
+    h('label.check', on, 'Show how many repeat bugs StackMinder stopped for me (public number)'),
+    copyBox('For a README (Markdown)', b.markdown),
+    copyBox('For a website footer (HTML)', b.html));
+}
+
 async function renderAccount() {
-  const [billing, refs, community] = await Promise.all([
+  const [billing, refs, community, badge] = await Promise.all([
     api('/billing').catch(() => null),
     api('/referrals').catch(() => null),
     api('/community').catch(() => null),
+    api('/badge').catch(() => null),
   ]);
   const demo = me.user.id === '00000000-0000-4000-8000-00000000d3e0';
   const shareBox = h('input', { type: 'checkbox', checked: Boolean(community?.sharing), disabled: demo });
@@ -1182,6 +1266,7 @@ async function renderAccount() {
       h('div.row', h('span.small', 'Download all your memory:'),
         h('button.btn.small', { onclick: () => downloadExport('markdown') }, 'Markdown'),
         h('button.btn.small', { onclick: () => downloadExport('json') }, 'JSON'))),
+    badge ? badgeCard(badge, demo) : null,
     refs ? h('section.card.stack',
       h('h2', 'Invite friends, get free months'),
       h('p.small', `Your friend gets their first month of Builder free. Every friend who joins and connects an AI tool gets you one month free too${refs.free_until ? '' : ' (up to 12 a year)'}. On a paid plan it comes off your next bill; on Free you get a month of Builder.`),
