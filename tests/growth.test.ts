@@ -9,8 +9,8 @@ import { saveLesson } from '../src/core/memory.js';
 import { effectivePlan } from '../src/plans.js';
 import { runHealthCheck, validateInput } from '../src/healthcheck/check.js';
 import { cardPng, cardSvg, monthStats } from '../src/growth/savesCard.js';
-import { claimReferral, ensureReferralCode, processReferralRewards, MAX_REWARDS_PER_YEAR } from '../src/growth/referrals.js';
-import { anonymize, searchCommunity, setSharing } from '../src/community/community.js';
+import { claimReferral, ensureReferralCode, processReferralRewards, MAX_REWARDS_PER_YEAR, welcomeTrialEnd } from '../src/growth/referrals.js';
+import { anonymize, formatCommunity, searchCommunity, setSharing } from '../src/community/community.js';
 import { RateLimiter } from '../src/security/rateLimit.js';
 import { closeTestDb, createUser, resetDb, testDb } from './helpers/db.js';
 
@@ -159,7 +159,7 @@ describe('Saves cards and referrals through the app', () => {
     for (let i = 0; i < 3; i++) await db.query(`insert into check_events (user_id, mcp_tool, result_count, project_id) values ($1, 'find_similar_error', 1, $2)`, [u, p.id]);
     await db.query(`insert into check_events (user_id, mcp_tool, result_count) values ($1, 'find_similar_error', 0)`, [u]);
     const stats = await withUser(db, u, (tx) => monthStats(tx, new Date().toISOString().slice(0, 7)));
-    expect(stats).toMatchObject({ stopped: 3, answered: 3, live: 0, hours_saved: 0.8 });
+    expect(stats).toMatchObject({ stopped: 3, answered: 3, live: 0, hours_saved: 1.5 });
 
     const svg = cardSvg({ ...stats, month: '2026-12' }, { size: 'square', name: 'Dave <script>', link: 'https://app.example/?ref=abc' });
     expect(svg).toContain('Dave &lt;script&gt;');
@@ -187,7 +187,15 @@ describe('Saves cards and referrals through the app', () => {
     expect(await ensureReferralCode(db, u)).toBe(code);
     expect((await claimReferral(db, u, code)).reason).toMatch(/own invite/);
     expect((await claimReferral(db, friend, 'zzzzzzzz')).reason).toMatch(/not valid/);
-    await request(app).post('/api/referrals/claim').set(as('amy')).send({ code }).expect(200);
+    const claim = (await request(app).post('/api/referrals/claim').set(as('amy')).send({ code }).expect(200)).body;
+    // The friend gets their own first month of Builder right away.
+    expect(claim.welcome_until).toBeTruthy();
+    expect(await withUser(db, friend, (tx) => effectivePlan(tx, friend))).toBe('builder');
+    const trialEnd = await welcomeTrialEnd(db, friend);
+    expect(trialEnd).toBeGreaterThan(Date.now() / 1000 + 29 * 86400);
+    // Once they have had a subscription, no more trial.
+    await db.query(`insert into subscriptions (user_id, stripe_customer_id, plan, price_key, status) values ($1, 'cus_amy', 'builder', 'builder_monthly', 'canceled')`, [friend]);
+    expect(await welcomeTrialEnd(db, friend)).toBeNull();
     expect((await request(app).post('/api/referrals/claim').set(as('amy')).send({ code })).body.error).toMatch(/already used/);
     // Old accounts can't claim.
     const old = await createUser('old@example.com');
@@ -253,6 +261,8 @@ describe('community fix library', () => {
       });
     }
     const reader = await createUser('reader@x.com');
+    // The reader shares their own fixes (give-to-get), so they may see others'.
+    await setSharing(db, reader, true);
     const search = () => withUser(db, reader, (tx) => searchCommunity(tx, err));
 
     // Nobody opted in: nothing shared.
@@ -265,7 +275,14 @@ describe('community fix library', () => {
     const hit = (await search())!;
     expect(hit).toMatchObject({ builders: 3, worked: 1 });
     expect(hit.fix).toMatch(/raw body/);
+    expect(hit.locked).toBe(false);
     expect(JSON.stringify(hit)).not.toMatch(/Client\d|whsec_|route\.ts/);
+    // Give-to-get: someone who doesn't share sees that a fix exists, not the fix.
+    const lurker = await createUser('lurker@x.com');
+    const locked = (await withUser(db, lurker, (tx) => searchCommunity(tx, err)))!;
+    expect(locked).toMatchObject({ locked: true, fix: null, builders: 3 });
+    expect(formatCommunity(locked)).toMatch(/Share my fixes anonymously/);
+    expect(formatCommunity(locked)).not.toMatch(/raw body/);
     // Signed-in users can't read the contributions table directly.
     await expect(withUser(db, reader, (tx) => tx.query('select * from community_contributions'))).rejects.toThrow(/permission denied/);
     // One opts out: back under the threshold.

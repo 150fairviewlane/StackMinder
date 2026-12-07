@@ -17,7 +17,7 @@ const FONT_FILES = ['400Regular/Inter_400Regular.ttf', '600SemiBold/Inter_600Sem
 );
 
 /** Minutes a repeat bug costs to re-debug, used for "hours saved" (an estimate, labelled as such). */
-export const MINUTES_PER_SAVE = Number(process.env.MINUTES_PER_SAVE) || 15;
+export const MINUTES_PER_SAVE = Number(process.env.MINUTES_PER_SAVE) || 30;
 
 export interface CardStats {
   month: string; // YYYY-MM

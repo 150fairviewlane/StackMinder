@@ -1,10 +1,10 @@
 # DejaFixed: build status
 
-**Updated:** December 7, 2026: growth features: free Stack Health Check, Saves cards, invites, community fix library (see "Run 6" below).
+**Updated:** December 7, 2026: growth features (Stack Health Check, Saves cards, invites, community fix library, see "Run 6") and your three decisions on them (see "Run 7").
 **Earlier:** December 7 (Clerk, Resend, OpenAI/Anthropic, Firebase, Cloudflare, Slack, Discord), December 6 (pre-launch fixes and first live sources; coding playbook), December 5 (Phase 1 and hardening).
 **Result:** Phase 1 is built and hardened, three Phase 2 features are built, DejaFixed is a coding playbook as well as a bug memory, and the pre-launch gaps from the product audit are closed in code. **210 automated tests** pass against a real Postgres database (with pgvector), and **50 browser checks** pass in headless Chrome at iPad and phone sizes. Nothing has been pushed to GitHub or deployed yet.
 
-Where the code is: the attached `dejafixed.zip` (also in the project files folder `dejafixed/`). It includes the full git history (37 commits). Every judgment call is in `DECISIONS.md`.
+Where the code is: the attached `dejafixed.zip` (also in the project files folder `dejafixed/`). It includes the full git history (38 commits). Every judgment call is in `DECISIONS.md`.
 
 ## What's done and how it was tested
 
@@ -102,6 +102,14 @@ Slack and Discord alerts work today by pasting a channel webhook address. One-ta
 
 ![Saves card (wide)](docs/screenshots/saves-card-wide.png)
 
+### Run 7: your growth decisions (Dec 7)
+
+| Decision | What changed | Tested how |
+|----------|--------------|-----------|
+| Hours saved per repeat bug | Now **30 minutes** (was 15). Research: fixing a fresh software failure averages about 13 hours (Undo and Cambridge Judge Business School survey), and developers spend about 17 hours a week on debugging and maintenance (Stripe Developer Coefficient). A repeat bug is already solved once, so we only count the re-diagnosis: 30 minutes is under 4% of that, conservative and defensible. Still labelled "est.", adjustable. Sources in DECISIONS.md. | Card numbers |
+| Invited friends get something | The friend's **first month of Builder is free** from the moment they accept. If they buy a paid plan during it, billing starts when the free month ends. One per person. | Welcome month given, plan is Builder, no trial after a past subscription |
+| Give-to-get community | **Only people who share their fixes can see community fixes.** Others see "N builders hit this" and a nudge to turn on sharing. Enforced in the database. | Sharer sees the fix, non-sharer gets counts only |
+
 ## Needs a live check (could not be tested for real from here)
 
 These were built from each service's official docs and tested with simulated responses. Suggested order:
@@ -143,7 +151,7 @@ New from run 6:
 
 27. **Health check on real repos:** run /check on 3 or 4 real public vibe-coded repos (Lovable, Replit, Bolt exports) and tune what counts as a problem, so the grades feel fair.
 28. **Link previews:** post a Saves card link on X, LinkedIn and Reddit and check the big image shows (each site caches previews).
-29. **Invite reward in Stripe test mode:** a subscribed inviter, a friend who connects a tool; confirm the credit appears on the next invoice.
+29. **Invite reward in Stripe test mode:** a subscribed inviter, a friend who connects a tool; confirm the credit appears on the next invoice. Also have the friend buy a plan during their free month and confirm Checkout shows the trial ending when that month ends.
 
 ## Things only you can do
 
@@ -154,7 +162,6 @@ New from run 6:
 - Set `SUPABASE_SERVICE_ROLE_KEY` in Replit Secrets (for account deletion).
 - No OAuth apps need registering for AI tools: they register themselves with DejaFixed.
 - Create the Slack app (paste `docs/slack-app-manifest.yml`, about 2 minutes) and the Discord application (README "Slack and Discord"), and add their 6 secrets. Until then, Slack and Discord work for alerts by pasting a webhook address.
-- Decide the growth details: is 15 minutes per repeat bug the right "hours saved" estimate, should invited friends also get something, and should community fixes become give-to-get (only for people who share).
 - Optional: set `HEALTHCHECK_GITHUB_TOKEN` so the free check isn't limited to GitHub's 60 anonymous requests an hour (about 30 checks an hour without it).
 - Have the lawyer also review the new community, Saves card, invite and health check sections of the privacy policy and terms.
 - Refresh the AI model retirement list (`src/library/models.ts`) when OpenAI or Anthropic announce retirements (or ask me to).

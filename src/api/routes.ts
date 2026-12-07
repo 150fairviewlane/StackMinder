@@ -664,7 +664,7 @@ export function apiRouter(deps: ApiDeps): Router {
     try {
       const { code } = z.object({ code: z.string().max(40) }).parse(req.body);
       const out = await claimReferral(db, req.user!.id, code);
-      res.status(out.ok ? 200 : 400).json(out.ok ? { ok: true } : { error: out.reason });
+      res.status(out.ok ? 200 : 400).json(out.ok ? { ok: true, welcome_until: out.welcome_until ?? null } : { error: out.reason });
     } catch (err) {
       next(err);
     }

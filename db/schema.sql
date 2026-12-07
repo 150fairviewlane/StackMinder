@@ -948,8 +948,15 @@ language sql stable security definer set search_path = public, extensions as $$
            max(b.sim)::real as score
       from m join best b on b.error_signature = m.error_signature
   )
+  -- Give-to-get: the fix itself is only returned to people who share their
+  -- own fixes. Everyone else sees only how many builders hit the error.
+  , me as (
+    select coalesce((select p.share_fixes from public.profiles p where p.id = auth.uid()), false) as shares
+  )
   select (select m.error_headline from m join best b using (error_signature) order by m.worked desc, m.updated_at desc limit 1),
-         (select m.fix from m join best b using (error_signature) order by m.worked desc, m.updated_at desc limit 1),
+         case when (select shares from me)
+              then (select m.fix from m join best b using (error_signature) order by m.worked desc, m.updated_at desc limit 1)
+         end,
          agg.builders, agg.worked, agg.score
     from agg
    where agg.builders >= greatest(coalesce(p_min_builders, 3), 3)
@@ -959,4 +966,12 @@ revoke execute on function public.search_community(text, int, int) from public, 
 grant execute on function public.search_community(text, int, int) to authenticated;
 
 insert into public.schema_version (id, version) values (1, 5)
+  on conflict (id) do update set version = excluded.version, applied_at = now();
+
+-- ============================================================================
+-- Run 7 (Dec 2026): give-to-get community fixes (search_community above now
+-- hides the fix from people who don't share) and a welcome month for invited
+-- friends (plan_grants reason 'invited').
+-- ============================================================================
+insert into public.schema_version (id, version) values (1, 6)
   on conflict (id) do update set version = excluded.version, applied_at = now();

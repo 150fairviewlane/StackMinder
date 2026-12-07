@@ -5,6 +5,7 @@
 import Stripe from 'stripe';
 import { config } from '../config.js';
 import { withService, type Db } from '../db.js';
+import { welcomeTrialEnd } from '../growth/referrals.js';
 
 export type PriceKey = 'builder_monthly' | 'builder_yearly' | 'founding_monthly' | 'founding_yearly' | 'pro_monthly' | 'team_monthly';
 export const PRICE_KEYS: PriceKey[] = ['builder_monthly', 'builder_yearly', 'founding_monthly', 'founding_yearly', 'pro_monthly', 'team_monthly'];
@@ -66,6 +67,8 @@ export async function createCheckout(opts: {
   const id = priceId(opts.price);
   if (!id) throw new Error(`STRIPE_PRICE_${opts.price.toUpperCase()} is not set`);
   const existing = (await opts.db.query(`select stripe_customer_id from subscriptions where user_id = $1`, [opts.userId])).rows[0];
+  // Invited friends: a paid plan bought during the welcome month starts when it ends.
+  const trialEnd = await welcomeTrialEnd(opts.db, opts.userId);
   const session = await opts.stripe.checkout.sessions.create({
     mode: 'subscription',
     line_items: [{ price: id, quantity: 1 }],
@@ -76,7 +79,7 @@ export async function createCheckout(opts: {
         ? { customer_email: opts.email }
         : {}),
     metadata: { user_id: opts.userId, price_key: opts.price },
-    subscription_data: { metadata: { user_id: opts.userId, price_key: opts.price } },
+    subscription_data: { metadata: { user_id: opts.userId, price_key: opts.price }, ...(trialEnd ? { trial_end: trialEnd } : {}) },
     allow_promotion_codes: true,
     success_url: `${config.appUrl}/#/account?checkout=success`,
     cancel_url: `${config.appUrl}/#/account?checkout=cancel`,

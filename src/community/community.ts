@@ -103,21 +103,30 @@ export async function setSharing(db: Db, userId: string, on: boolean): Promise<n
 
 export interface CommunityHit {
   headline: string;
-  fix: string;
+  /** null when the reader doesn't share their own fixes (give-to-get). */
+  fix: string | null;
+  /** True when a fix exists but the reader must share to see it. */
+  locked: boolean;
   builders: number;
   worked: number;
 }
 
-/** What other builders did about this error (only errors 3+ builders hit). */
+/**
+ * What other builders did about this error (only errors 3+ builders hit).
+ * Give-to-get: the database only returns the fix to people who share their
+ * own fixes; others get a locked hit (headline and counts only).
+ */
 export async function searchCommunity(tx: Tx, errorText: string): Promise<CommunityHit | null> {
   const sig = normalizeError(errorText);
   if (!sig || sig.length < 12) return null;
   const r = await tx.query(`select * from search_community($1, $2, 1)`, [sig, minBuilders()]);
   const row = r.rows[0];
-  if (!row?.fix) return null;
-  return { headline: row.error_headline, fix: row.fix, builders: row.builders, worked: row.worked };
+  if (!row?.error_headline) return null;
+  return { headline: row.error_headline, fix: row.fix ?? null, locked: !row.fix, builders: row.builders, worked: row.worked };
 }
 
 export function formatCommunity(h: CommunityHit): string {
+  if (h.locked || !h.fix)
+    return `From the DejaFixed community (anonymous): ${h.builders} builders hit this${h.worked ? `, and ${h.worked} confirmed a fix worked` : ''}. Community fixes are shared give-to-get: the user can turn on "Share my fixes anonymously" on the DejaFixed Account page to see what worked. Tell the user this in one line.`;
   return `From the DejaFixed community (anonymous): ${h.builders} builders hit this${h.worked ? `, and ${h.worked} confirmed a fix worked` : ''}. What worked: ${h.fix}`;
 }

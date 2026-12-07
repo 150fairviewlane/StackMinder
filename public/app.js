@@ -235,7 +235,7 @@ async function route() {
     const pendingRef = localStorage.getItem('dfx_ref');
     if (pendingRef && token !== 'demo') {
       localStorage.removeItem('dfx_ref');
-      api('/referrals/claim', { method: 'POST', body: { code: pendingRef } }).then(() => toast('Invite accepted. Welcome!')).catch(() => {});
+      api('/referrals/claim', { method: 'POST', body: { code: pendingRef } }).then((r) => toast(r?.welcome_until ? `Invite accepted. Your first month of Builder is free, until ${fmtDate(r.welcome_until)}.` : 'Invite accepted. Welcome!')).catch(() => {});
     }
     await (routes[name] || renderHome)(arg);
   } catch (err) {
@@ -1184,15 +1184,15 @@ async function renderAccount() {
         h('button.btn.small', { onclick: () => downloadExport('json') }, 'JSON'))),
     refs ? h('section.card.stack',
       h('h2', 'Invite friends, get free months'),
-      h('p.small', `Every friend who joins and connects an AI tool gets you one month free${refs.free_until ? '' : ' (up to 12 a year)'}. On a paid plan it comes off your next bill; on Free you get a month of Builder.`),
+      h('p.small', `Your friend gets their first month of Builder free. Every friend who joins and connects an AI tool gets you one month free too${refs.free_until ? '' : ' (up to 12 a year)'}. On a paid plan it comes off your next bill; on Free you get a month of Builder.`),
       h('div.row', h('div.code', { style: 'flex:1 1 240px' }, refs.link), h('button.btn.primary', { onclick: () => copy(refs.link, 'Invite link copied') }, 'Copy link')),
       h('p.small', `${refs.joined} joined · ${refs.rewarded} free month${refs.rewarded === 1 ? '' : 's'} earned${refs.pending ? ` · ${refs.pending} waiting for their first connected tool` : ''}${refs.free_until ? ` · Builder free until ${fmtDate(refs.free_until)}` : ''}`)) : null,
     community ? h('section.card.stack',
       h('h2', 'Community fix library'),
-      h('p.small', `Help other builders and get their fixes in return. When you opt in, your fixes are shared anonymously: secrets, emails, links to your app and your project names are removed, and an error is only shown to others once at least ${community.min_builders} different builders have hit it. Nobody can see who shared what.`),
+      h('p.small', `Help other builders and get their fixes in return: only people who share can see community fixes. When you opt in, your fixes are shared anonymously: secrets, emails, links to your app and your project names are removed, and an error is only shown to others once at least ${community.min_builders} different builders have hit it. Nobody can see who shared what.`),
       h('label.check', shareBox, 'Share my fixes anonymously with the DejaFixed community'),
       community.sharing ? h('p.tiny.muted', `${community.shared} of your fixes are shared. Turning this off removes them.`) : null,
-      h('p.tiny.muted', 'Your AI tools see community fixes either way, marked "from the DejaFixed community".')) : null,
+      h('p.tiny.muted', community.sharing ? 'Your AI tools now see community fixes, marked "from the DejaFixed community".' : 'Community fixes are give-to-get: turn on sharing to let your AI tools see what worked for other builders.')) : null,
     h('h2', 'Plans'),
     billing?.founding_open ? h('div.card', { style: 'background:#FEF3C7;border-color:transparent' }, h('p', h('b', 'Founding members: '), 'Builder for $5/month, locked in for life.')) : null,
     h('div.grid',

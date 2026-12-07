@@ -9,6 +9,10 @@
 //   month of their plan goes on their Stripe balance (Stripe uses it on the
 //   next invoice). Without one, they get 30 days of Builder (stacking).
 // - At most 12 rewarded friends per person per year.
+// - The friend gets a welcome month too: 30 days of Builder from the moment
+//   they accept the invite. If they subscribe during it, Stripe Checkout
+//   starts the paid plan with a trial that ends when the welcome month does,
+//   so the first month of a paid plan is free as well (never both).
 
 import crypto from 'node:crypto';
 import type Stripe from 'stripe';
@@ -18,6 +22,7 @@ import { PRICE_CATALOG, type PriceKey } from '../billing/stripe.js';
 
 export const MAX_REWARDS_PER_YEAR = 12;
 const CLAIM_WINDOW_DAYS = 14;
+export const WELCOME_DAYS = 30;
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 
 function newCode(): string {
@@ -43,7 +48,7 @@ export async function ensureReferralCode(db: Db, userId: string): Promise<string
 
 export const referralLink = (code: string) => `${config.appUrl}/?ref=${encodeURIComponent(code)}`;
 
-export async function claimReferral(db: Db, userId: string, code: string): Promise<{ ok: boolean; reason?: string }> {
+export async function claimReferral(db: Db, userId: string, code: string): Promise<{ ok: boolean; reason?: string; welcome_until?: string | null }> {
   const c = String(code ?? '').trim().toLowerCase();
   if (!/^[a-z0-9]{6,16}$/.test(c)) return { ok: false, reason: 'That invite code is not valid.' };
   const me = (await db.query(`select created_at, referral_code from profiles where id = $1`, [userId])).rows[0];
@@ -54,7 +59,38 @@ export async function claimReferral(db: Db, userId: string, code: string): Promi
   if (!ref) return { ok: false, reason: 'That invite code is not valid.' };
   if (ref.id === userId) return { ok: false, reason: 'You cannot use your own invite link.' };
   const r = await db.query(`insert into referrals (referrer_id, referred_id) values ($1, $2) on conflict (referred_id) do nothing`, [ref.id, userId]);
-  return r.rowCount ? { ok: true } : { ok: false, reason: 'This account already used an invite.' };
+  if (!r.rowCount) return { ok: false, reason: 'This account already used an invite.' };
+  const welcomeUntil = await giveWelcomeMonth(db, userId);
+  return { ok: true, welcome_until: welcomeUntil };
+}
+
+/** The invited friend's own free month: 30 days of Builder, unless they already pay. */
+async function giveWelcomeMonth(db: Db, userId: string): Promise<string | null> {
+  const sub = (await db.query(`select status from subscriptions where user_id = $1`, [userId])).rows[0];
+  if (sub && ['active', 'trialing', 'past_due'].includes(sub.status)) return null;
+  const g = await db.query(
+    `insert into plan_grants (user_id, plan, starts_at, expires_at, reason)
+     select $1, 'builder', now(), now() + make_interval(days => $2), 'invited'
+      where not exists (select 1 from plan_grants where user_id = $1 and reason = 'invited')
+     returning expires_at`,
+    [userId, WELCOME_DAYS],
+  );
+  return g.rows[0]?.expires_at ? new Date(g.rows[0].expires_at).toISOString() : null;
+}
+
+/**
+ * If an invited friend subscribes while their welcome month is running, the
+ * paid plan starts when it ends (a Stripe trial), so that month stays free.
+ * Only for people who have never had a subscription. Stripe needs the trial
+ * to end at least 48 hours from now.
+ */
+export async function welcomeTrialEnd(db: Db, userId: string): Promise<number | null> {
+  const had = (await db.query(`select 1 from subscriptions where user_id = $1`, [userId])).rows[0];
+  if (had) return null;
+  const g = (await db.query(`select max(expires_at) as until from plan_grants where user_id = $1 and reason = 'invited' and expires_at > now()`, [userId])).rows[0];
+  if (!g?.until) return null;
+  const end = Math.floor(new Date(g.until).getTime() / 1000);
+  return end - Date.now() / 1000 >= 49 * 3600 ? end : null;
 }
 
 /** A friend counts once they have used DejaFixed for real. */
