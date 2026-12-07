@@ -299,6 +299,16 @@ ${sections}
   });
 }
 
+/** A friendly "not found" in the same look as the public pages. */
+export function notFoundPage(appUrl: string): string {
+  return pageShell({
+    title: 'Playbook not found | StackMinder',
+    description: 'This playbook is not published any more.',
+    canonical: `${appUrl}/p`,
+    body: `<section class="stack"><h1>This playbook isn't published</h1><p class="lead">Its author may have hidden it or taken it down.</p><p><a class="btn primary" href="/p">See all playbooks</a></p></section>`,
+  });
+}
+
 export function galleryPage(list: PublicPlaybook[], appUrl: string): string {
   const item = (p: PublicPlaybook) =>
     `<a class="card stack" href="/p/${esc(p.slug)}"><b>${esc(p.title)}</b><span class="small muted">${esc((p.summary || '').slice(0, 140))}</span><span class="tiny muted">${p.official ? 'Starter from StackMinder' : `By ${esc(p.author_name || 'a builder')} · copied ${p.copies}×`} · ${p.rule_count} rules</span></a>`;

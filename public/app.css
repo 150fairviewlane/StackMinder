@@ -124,3 +124,35 @@ table.data th, table.data td { text-align: left; padding: 10px 12px; border-bott
 table.data th { background: #F8FAFC; font-weight: 600; }
 table.data tr:last-child td { border-bottom: 0; }
 .funnel-row { display: grid; gap: 4px; }
+
+/* ---- Touch and small screens (Run 10) ---------------------------------- */
+.back-link { display: inline-flex; align-items: center; min-height: var(--tap); align-self: flex-start; }
+.public-head nav a, .public-head .brand { display: inline-flex; align-items: center; min-height: var(--tap); }
+details > summary { min-height: var(--tap); display: flex; align-items: center; cursor: pointer; }
+details.not-ready { margin-top: 8px; }
+details.not-ready .row { margin-top: 6px; }
+a.pill { display: inline-flex; align-items: center; min-height: 36px; padding-left: 12px; padding-right: 12px; }
+@media (pointer: coarse) { .btn.small, a.pill { min-height: var(--tap); } }
+
+/* Bottom tab bar on phones */
+.tabbar { display: none; }
+@media (max-width: 640px) {
+  .topbar .nav { display: none; }
+  .topbar { padding-top: max(10px, env(safe-area-inset-top)); }
+  .tabbar { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+    background: rgba(255,255,255,.97); backdrop-filter: blur(8px); border-top: 1px solid var(--line);
+    padding: 4px max(4px, env(safe-area-inset-left)) calc(4px + env(safe-area-inset-bottom)); }
+  .tabbar a, .tabbar button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px;
+    font: 600 11px Inter, system-ui, sans-serif; color: var(--muted); text-decoration: none; background: none; border: 0; border-radius: 10px; cursor: pointer; }
+  .tabbar svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .tabbar a.active, .tabbar button.active { color: var(--brand-ink); background: var(--brand-soft); }
+  body.has-tabbar .main { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+  body.has-tabbar .toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .more-sheet .btn { width: 100%; justify-content: flex-start; }
+  /* Numbers two to a row instead of one long column */
+  .stats { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stats .stat-tile { padding: 14px; }
+  .stats .stat-tile .stat { font-size: 26px; }
+  .stats .stat-tile .tiny { display: none; }
+  .row > .btn { flex: 1 1 auto; }
+}

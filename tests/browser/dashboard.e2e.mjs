@@ -120,6 +120,9 @@ try {
   await page.locator('a.card', { hasText: 'Client Portal' }).click();
   await page.waitForTimeout(900);
   check(await visible('Import history') && await visible('Copy context pack'), 'project page shows imports and context pack');
+  // Sources not set up yet are folded into one line; open it.
+  await page.locator('details.not-ready summary').click();
+  await page.waitForTimeout(200);
   check(await visible('Supabase logs') && await visible('Vercel builds') && await visible('Alert inbox'), 'project page offers live error sources and the alert inbox');
   check(await page.getByRole('button', { name: /Copy fix prompt|Copy prompt to fix it/ }).first().isVisible(), 'lessons have a copy-prompt button (fix card)');
   check(await visible('Clerk sign-ins') && await visible('Resend emails') && await visible('AI models and keys') && await visible('Firebase logs') && await visible('Cloudflare'), 'project page offers the newer sources');

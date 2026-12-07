@@ -2,7 +2,7 @@ import path from 'node:path';
 import { HealthInputError, runHealthCheck } from './healthcheck/check.js';
 import { cardPng, cardSvg, getShareCard } from './growth/savesCard.js';
 import { shareCardPage } from './growth/sharePage.js';
-import { galleryPage, getPublicPlaybook, listPublicPlaybooks, playbookPage, sitemapXml } from './growth/publicPlaybooks.js';
+import { galleryPage, notFoundPage, getPublicPlaybook, listPublicPlaybooks, playbookPage, sitemapXml } from './growth/publicPlaybooks.js';
 import { badgeCount, badgeSvg } from './growth/badge.js';
 import { readChatState } from './chat/connections.js';
 import { finishSlackInstall, handleSlackEvent, verifySlack } from './chat/slack.js';
@@ -276,7 +276,7 @@ export function createApp(deps: AppDeps): Express {
     try {
       const slug = (req.params as unknown as string[])[0];
       const pb = await getPublicPlaybook(deps.db, slug);
-      if (!pb) return void res.status(404).type('html').send('<!doctype html><title>Not found</title><p>This playbook is not published (any more). <a href="/p">See all playbooks</a>.</p>');
+      if (!pb) return void res.status(404).type('html').send(notFoundPage(config.appUrl));
       if (!pb.official) await deps.db.query(`update public_playbooks set views = views + 1 where slug = $1`, [slug]).catch(() => {});
       res.set('Cache-Control', 'public, max-age=300').type('html').send(playbookPage(pb, config.appUrl));
     } catch (err) {

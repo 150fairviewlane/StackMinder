@@ -169,6 +169,37 @@ async function boot() {
   route();
 }
 
+// Phones: the main pages in a bar at the bottom, in reach of a thumb, and the
+// rest under "More". Shown by CSS on small screens only.
+const TAB_ICONS = {
+  home: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
+  memories: 'M12 3a9 9 0 1 0 9 9M12 7v5l3 2',
+  playbook: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11',
+  setup: 'M10 14l-2 2a3 3 0 0 1-4-4l3-3a3 3 0 0 1 4 0M14 10l2-2a3 3 0 0 1 4 4l-3 3a3 3 0 0 1-4 0M9 15l6-6',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+};
+const icon = (d) => {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', d);
+  svg.append(path);
+  return svg;
+};
+function buildTabbar() {
+  if (document.getElementById('tabbar')) return;
+  const main = [['home', '#/', 'Overview'], ['memories', '#/memories', 'Memories'], ['playbook', '#/playbook', 'Playbook'], ['setup', '#/setup', 'Setup']];
+  const more = h('button', { id: 'tabbar-more', type: 'button', onclick: () => {
+    const links = [...$nav.querySelectorAll('a')].filter((a) => !['home', 'memories', 'playbook', 'setup'].includes(a.dataset.route));
+    dialog('More', h('div.stack.more-sheet', links.map((a) => h('a.btn', { href: a.getAttribute('href'), onclick: () => document.querySelector('dialog[open]')?.close() }, a.textContent)),
+      h('button.btn', { onclick: () => signOut() }, 'Sign out')));
+  } }, icon(TAB_ICONS.more), h('span', 'More'));
+  const bar = h('nav.tabbar', { id: 'tabbar', 'aria-label': 'Main' },
+    main.map(([route, href, label]) => h('a', { href, 'data-route': route }, icon(TAB_ICONS[route]), h('span', label))), more);
+  document.body.append(bar);
+  document.body.classList.add('has-tabbar');
+}
+
 // A strip at the top while someone is looking around the demo account.
 function demoBanner() {
   let bar = document.getElementById('demo-banner');
@@ -191,6 +222,8 @@ async function signOut(reload = true) {
 
 function renderSignIn() {
   $nav.hidden = true;
+  document.getElementById('tabbar')?.remove();
+  document.body.classList.remove('has-tabbar');
   const email = h('input', { type: 'email', placeholder: 'you@example.com', autocomplete: 'email', required: true });
   const code = h('input', { type: 'text', inputmode: 'numeric', placeholder: '6-digit code', autocomplete: 'one-time-code' });
   const codeRow = h('div.stack', { hidden: true }, h('p.small.muted', 'Check your email. Tap the link, or type the code here (handy on iPad if the link opens another browser).'), code,
@@ -258,11 +291,13 @@ async function route() {
   // An invite link opened before signing in: continue it now.
   const pendingJoin = localStorage.getItem('dfx-join');
   if (pendingJoin && name !== 'join') { location.hash = `#/join?token=${pendingJoin}`; return; }
-  for (const a of $nav.querySelectorAll('a')) a.classList.toggle('active', (a.dataset.route === 'home' ? '' : a.dataset.route) === name);
+  for (const a of document.querySelectorAll('#nav a, #tabbar a')) a.classList.toggle('active', (a.dataset.route === 'home' ? '' : a.dataset.route) === name);
+  document.getElementById('tabbar-more')?.classList.toggle('active', !['', 'memories', 'playbook', 'setup'].includes(name));
   loading();
   try {
     me = await api('/me');
     if (me.is_admin && !$nav.querySelector('[data-route="admin"]')) $nav.append(h('a', { href: '#/admin', 'data-route': 'admin' }, 'Insights'));
+    buildTabbar();
     const pendingRef = localStorage.getItem('sm_ref');
     if (pendingRef && token !== 'demo') {
       localStorage.removeItem('sm_ref');
@@ -675,8 +710,12 @@ async function renderProject(id) {
   const connected = new Set(me.integrations);
   const w = p.watch_settings || {};
 
-  const importBtn = (source, label, ready, why) =>
-    h('button.btn', { disabled: !ready, title: ready ? '' : why, onclick: async (e) => {
+  // Only sources that are set up get a button; the rest are listed in one line, so a
+  // phone doesn't show a wall of greyed-out buttons.
+  const notReady = [];
+  const btnRow = (...btns) => (btns.some(Boolean) ? h('div.row', btns) : h('p.tiny.muted', 'None set up for this project yet.'));
+  const importBtn = (source, label, ready, why) => !ready ? (notReady.push(label), null) :
+    h('button.btn', { onclick: async (e) => {
       e.target.disabled = true; e.target.textContent = 'Importing...';
       try { await api(`/projects/${id}/import/${source}`, { method: 'POST' }); toast('Import started. Lessons appear in a minute.'); setTimeout(reload, 4000); }
       catch (err) { showError(err); e.target.disabled = false; e.target.textContent = label; }
@@ -684,16 +723,16 @@ async function renderProject(id) {
 
   show($app, 
     h('div.spread',
-      h('div.stack', { style: 'gap:6px' }, h('a.small', { href: '#/' }, 'All projects'), h('h1', p.name), p.description ? h('p.muted', p.description) : null, p.team_name ? h('span.pill', { style: 'align-self:flex-start' }, `Shared with ${p.team_name}`) : null),
+      h('div.stack', { style: 'gap:6px' }, h('a.small.back-link', { href: '#/' }, 'All projects'), h('h1', p.name), p.description ? h('p.muted', p.description) : null, p.team_name ? h('span.pill', { style: 'align-self:flex-start' }, `Shared with ${p.team_name}`) : null),
       h('div.row', h('button.btn', { onclick: () => editProject(p, reload) }, 'Settings'), h('button.btn.primary', { onclick: () => contextPack(p) }, 'Copy context pack'))),
     h('div.grid',
       h('div.card.soft', h('h3', 'Import history'), h('p.small', 'Turn past fixes into lessons automatically.'),
-        h('div.row',
+        btnRow(
           importBtn('github', 'From GitHub', connected.has('github') && p.github_repo, 'Connect GitHub and add the repository in Settings'),
           importBtn('lovable', 'From Lovable', connected.has('lovable') && p.lovable_project_id, 'Connect Lovable and add the Lovable project id in Settings'),
           importBtn('sentry', 'From Sentry', connected.has('sentry') && p.sentry_project, 'Connect Sentry and add the Sentry project in Settings')),
         h('p.small', { style: 'margin-top:8px' }, 'Live errors (matched to fixes you already know):'),
-        h('div.row',
+        btnRow(
           importBtn('supabase', 'Supabase logs', connected.has('supabase') && p.supabase_project_ref, 'Connect Supabase and add the project ref in Settings'),
           importBtn('vercel', 'Vercel builds', connected.has('vercel') && p.vercel_project, 'Connect Vercel and add the Vercel project in Settings'),
           importBtn('stripe', 'Stripe', connected.has('stripe') && p.stripe_watch, 'Connect Stripe and turn on "Watch Stripe" in Settings'),
@@ -707,6 +746,9 @@ async function renderProject(id) {
           importBtn('render', 'Render deploys', connected.has('render') && w.render_service, 'Connect Render and add the service ID in Settings'),
           importBtn('railway', 'Railway deploys', connected.has('railway') && w.railway_project, 'Connect Railway and add the project ID in Settings'),
           importBtn('posthog', 'PostHog errors', connected.has('posthog') && w.posthog_project, 'Connect PostHog and add the project ID in Settings')),
+        notReady.length ? h('details.not-ready', h('summary', `${notReady.length} more source${notReady.length === 1 ? '' : 's'} you can connect`),
+          h('p.small', notReady.join(', ')),
+          h('div.row', h('a.btn.small', { href: '#/integrations' }, 'Connect a service'), h('button.btn.small', { onclick: () => editProject(p, reload) }, 'Project settings'))) : null,
         runs.filter((r) => r.project_name === p.name).slice(0, 3).map((r) => h('p.tiny.muted', `${r.source}: ${r.status}, ${r.lessons_created} new lesson${r.lessons_created === 1 ? '' : 's'} (${ago(r.started_at)})${r.error ? ' - ' + r.error : ''}`))),
       h('div.card.soft', h('h3', 'Push lessons into the project'), h('p.small', 'Write these lessons into replit.md or AGENTS.md through a GitHub pull request you approve. Agents read those files on every task.'),
         h('div.row',

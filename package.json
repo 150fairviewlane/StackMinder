@@ -17,7 +17,8 @@
     "stripe:setup": "tsx scripts/stripe-setup.ts",
     "discord:register": "tsx scripts/discord-register.ts",
     "test:browser": "node tests/browser/dashboard.e2e.mjs",
-    "live:check": "tsx scripts/live-check.ts"
+    "live:check": "tsx scripts/live-check.ts",
+    "test:mobile": "node tests/browser/mobile.e2e.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
