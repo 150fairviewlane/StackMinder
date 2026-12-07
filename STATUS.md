@@ -1,10 +1,10 @@
 # DejaFixed: build status
 
-**Updated:** December 7, 2026: more live sources (Clerk, Resend, OpenAI/Anthropic, Firebase, Cloudflare) and Slack/Discord (see "Run 5" below).
-**Earlier:** December 6 (pre-launch fixes and first live sources; coding playbook), December 5 (Phase 1 and hardening).
-**Result:** Phase 1 is built and hardened, three Phase 2 features are built, DejaFixed is a coding playbook as well as a bug memory, and the pre-launch gaps from the product audit are closed in code. **201 automated tests** pass against a real Postgres database (with pgvector), and **46 browser checks** pass in headless Chrome at iPad and phone sizes. Nothing has been pushed to GitHub or deployed yet.
+**Updated:** December 7, 2026: growth features: free Stack Health Check, Saves cards, invites, community fix library (see "Run 6" below).
+**Earlier:** December 7 (Clerk, Resend, OpenAI/Anthropic, Firebase, Cloudflare, Slack, Discord), December 6 (pre-launch fixes and first live sources; coding playbook), December 5 (Phase 1 and hardening).
+**Result:** Phase 1 is built and hardened, three Phase 2 features are built, DejaFixed is a coding playbook as well as a bug memory, and the pre-launch gaps from the product audit are closed in code. **210 automated tests** pass against a real Postgres database (with pgvector), and **50 browser checks** pass in headless Chrome at iPad and phone sizes. Nothing has been pushed to GitHub or deployed yet.
 
-Where the code is: the attached `dejafixed.zip` (also in the project files folder `dejafixed/`). It includes the full git history (35 commits). Every judgment call is in `DECISIONS.md`.
+Where the code is: the attached `dejafixed.zip` (also in the project files folder `dejafixed/`). It includes the full git history (37 commits). Every judgment call is in `DECISIONS.md`.
 
 ## What's done and how it was tested
 
@@ -90,6 +90,18 @@ Live errors only link to a remembered fix on a strong match; anything new is sav
 
 Slack and Discord alerts work today by pasting a channel webhook address. One-tap "Add to Slack/Discord" and saving fixes from chat need the two apps you create (below).
 
+### Run 6: growth features (Dec 7)
+
+| Piece | What it means for you | Tested how |
+|-------|-----------------------|-----------|
+| Free Stack Health Check | Anyone can paste a public GitHub repo (plus optional domain and Supabase public key) at /check, no sign-up, and get an A to F report card in under a minute: exposed keys, retired AI models, unsafe database settings, broken email setup. A "Try DejaFixed free" button at the end. Nothing stored, secrets never shown. | Simulated repo with 12 planted problems; secrets never in the output; rate limit |
+| Saves card | Overview > "Make my Saves card": an image of the month for X/LinkedIn (wide) and Reddit (square) with your invite link, a public page with a big link preview, and Post on X / LinkedIn / Reddit buttons. Only totals and a first name are shown. | Image rendering, public page, no project names leak |
+| Invites | Account > "Invite friends". One free month per friend who joins and connects an AI tool: a Stripe credit if you pay, 30 days of Builder if not. Up to 12 a year. | Claim rules, reward only after activity, Stripe credit amount, yearly cap |
+| Community fix library | Opt-in on Account. Fixes are scrubbed and shown to others only once 3 different builders hit the same error ("3 builders hit this, 1 confirmed a fix worked"). Agents get them after your own memory and the built-in library. | Scrubbing, the 3-builder rule, opt-out removes, table unreadable |
+| Privacy and terms | Drafts updated for all four. | Read-through |
+
+![Saves card (wide)](docs/screenshots/saves-card-wide.png)
+
 ## Needs a live check (could not be tested for real from here)
 
 These were built from each service's official docs and tested with simulated responses. Suggested order:
@@ -127,6 +139,12 @@ New from run 5:
 25. **Slack app** from `docs/slack-app-manifest.yml`: Add to Slack, test message, invite the bot, say "fixed it" in an error thread.
 26. **Discord app:** Add to Discord, `npm run discord:register`, use "Save fix to DejaFixed" on a reply.
 
+New from run 6:
+
+27. **Health check on real repos:** run /check on 3 or 4 real public vibe-coded repos (Lovable, Replit, Bolt exports) and tune what counts as a problem, so the grades feel fair.
+28. **Link previews:** post a Saves card link on X, LinkedIn and Reddit and check the big image shows (each site caches previews).
+29. **Invite reward in Stripe test mode:** a subscribed inviter, a friend who connects a tool; confirm the credit appears on the next invoice.
+
 ## Things only you can do
 
 - Create the GitHub repo and ask me to push.
@@ -136,6 +154,9 @@ New from run 5:
 - Set `SUPABASE_SERVICE_ROLE_KEY` in Replit Secrets (for account deletion).
 - No OAuth apps need registering for AI tools: they register themselves with DejaFixed.
 - Create the Slack app (paste `docs/slack-app-manifest.yml`, about 2 minutes) and the Discord application (README "Slack and Discord"), and add their 6 secrets. Until then, Slack and Discord work for alerts by pasting a webhook address.
+- Decide the growth details: is 15 minutes per repeat bug the right "hours saved" estimate, should invited friends also get something, and should community fixes become give-to-get (only for people who share).
+- Optional: set `HEALTHCHECK_GITHUB_TOKEN` so the free check isn't limited to GitHub's 60 anonymous requests an hour (about 30 checks an hour without it).
+- Have the lawyer also review the new community, Saves card, invite and health check sections of the privacy policy and terms.
 - Refresh the AI model retirement list (`src/library/models.ts`) when OpenAI or Anthropic announce retirements (or ask me to).
 
 ## What's left / suggested next
