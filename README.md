@@ -64,7 +64,7 @@ Optional, add any time later:
 | `VOYAGE_API_KEY` | Smarter search: finds past fixes by meaning, not only by matching words. See "Smarter search" below. |
 | `TRUST_PROXY` = `1` | Correct per-visitor rate limits behind Replit's proxy (the default is already 1). |
 | `SUPABASE_DB_CA_CERT` | Fully verified database connection. Supabase **Database settings**, **SSL**, download the certificate, open it and paste the whole text. |
-| `DEMO_MODE` = `true` | Adds an "Open the demo" button with sample data on the sign-in page. Only for showing people. Turn it off for real users. |
+| `DEMO_MODE` = `public` | A look-only demo account full of sample saves at `/demo` (visitors can look, not change; reset every night). `true` makes an editable demo for testing only. |
 
 The full list with explanations is in `.env.example`.
 
@@ -88,13 +88,13 @@ Click **Run** once. The console should say `StackMinder is running on port 3000`
 
 **One tap (no key):** add the server address `https://YOUR-APP/mcp` with no header. Replit (and Claude, ChatGPT, Lovable, Grok Build, Claude Code and Codex) will open StackMinder's sign-in page; sign in, press **Allow**, done. The tool gets a key that renews itself and shows as "signed in with one tap" on the Setup page, where you can disconnect it. If a tool doesn't offer sign-in, use a key as below.
 
-1. In StackMinder, open **Setup**, pick the **Replit** tab, and click **Create Replit key**. Copy the key right away (it is shown only once). It starts with `dfx_`.
+1. In StackMinder, open **Setup**, pick the **Replit** tab, and click **Create Replit key**. Copy the key right away (it is shown only once). It starts with `smk_`.
 2. In Replit, open **Integrations**, go to the **MCP Servers** pane, click **+ Add MCP server**.
 3. **Display name:** `StackMinder`
 4. **Server URL:** your published address followed by `/mcp`, for example `https://stackminder.replit.app/mcp`
 5. Open **Advanced settings** and add one header:
    - Name: `Authorization`
-   - Value: `Bearer dfx_...your key...` (the word Bearer, one space, then the key)
+   - Value: `Bearer smk_...your key...` (the word Bearer, one space, then the key)
 6. Click **Test & save**. The connection is available in all your Replit projects.
 7. Check it: in any Replit project ask Agent *"List the StackMinder tools you can use."* It should name 9 tools.
 
@@ -133,7 +133,7 @@ On a project's page, use **From GitHub** (commits, `replit.md`, `.agents/memory`
 - Lovable: click **Connect Lovable** and approve.
 - Sentry: an auth token with `event:read`, `project:read`, `org:read`, plus your organization and project slugs.
 
-### Watch your live app (Supabase, Vercel, Stripe, GitHub Actions)
+### Watch your live app (Supabase, Vercel, Stripe, GitHub Actions and more)
 StackMinder can read real errors from the services your app runs on and tell you when one already has a known fix. Add the connection on **Integrations**, then fill in the project's **Settings**:
 - **Supabase:** a personal access token (supabase.com > Account > Access Tokens, starts with `sbp_`) and the project ref (the `xxxx` in `xxxx.supabase.co`). Reads the last 24 hours of API, database, auth and function errors, plus Supabase's security advisor warnings.
 - **Vercel:** an access token (vercel.com > Account Settings > Tokens) and the project name (plus team slug if the project is in a team). Reads failed builds and runtime errors.
@@ -146,6 +146,13 @@ More services, same idea (connect on **Integrations**, then switch on in the pro
 - **OpenAI / Anthropic:** an API key each. StackMinder checks the key works and has credit (it only lists models, so no tokens are used) and, with the project's GitHub repo connected, finds retired or soon-retired model names in the code with the official replacement. Runtime errors like rate limits reach StackMinder through the other sources and match the library.
 - **Firebase:** paste the service account JSON (Project settings > Service accounts > Generate new private key) and give that account the *Logs Viewer* role in Google Cloud IAM. Reads errors from Cloud Functions, Firestore, Auth and Hosting logs.
 - **Cloudflare:** an API token with read access to Workers Observability, Pages, Zone, SSL and Certificates, Zone Settings; then the account ID and/or domain. Reports Worker errors, failed Pages builds, nameservers not switched, SSL "Flexible" (the usual "too many redirects" cause) and inactive certificates.
+
+- **Netlify:** a personal access token (User settings > Applications) and the site name (`myapp.netlify.app`). Reports failed deploys with the error message.
+- **Render:** an API key (`rnd_...`, Account settings > API keys) and the service ID (`srv-...`). Reports failed builds, failed starts and failed pre-deploy commands.
+- **Railway:** an account, workspace or project token, and the project ID from the project's address (service ID optional). Reports failed and crashed deployments with the last error lines from the log.
+- **PostHog:** a personal API key (`phx_...`) with only the *Query Read* scope, the project ID, and the region (US, EU, or your own https address). Reports the browser exceptions your users hit in the last day and how many people hit each.
+
+**Uptime monitors and user bug reports** need no key: each project page has a card **Uptime alerts and user bug reports** with one private address per service. Paste it into **Better Stack** (Integrations > Webhook), **UptimeRobot** (Integrations > Webhook, with the JSON body shown on the card), **Crisp** (Website settings > Advanced > Web hooks, `message:send`), **Intercom** (Developer Hub > Webhooks, `conversation.user.created` and `.replied`) or a **Tally** bug report form (Integrations > Webhooks). Only failures are kept: "back up" alerts are ignored, and chat messages are kept only if they sound like a bug report. Names, emails and phone numbers are never stored. **Make new addresses** on the card retires the old ones.
 
 Use the **Check now** buttons on a project page, or let Pro autopilot check once a day. Errors that match a known fix (yours or the built-in library) become an alert with a **Copy prompt to fix it** button. New errors are saved as open problems.
 
@@ -231,6 +238,9 @@ Everyone, on every plan, can download all their memory from the **Account** page
 `npm run db:seed-demo` (in the Replit Shell) creates or resets a demo account with three sample projects and a sample team. With `DEMO_MODE=true` it is created automatically.
 
 ---
+
+## Launch checklist and live checks
+See [docs/DEPLOY.md](docs/DEPLOY.md): the launch order, every secret, and `npm run live:check`, which tests the deployed app and each connected service with real keys.
 
 ## For developers
 
