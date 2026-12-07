@@ -30,9 +30,10 @@
 <tr><th>What</th><th>Why</th></tr>
 <tr><td>Your email address and display name</td><td>To sign you in (by email code or link), send the weekly digest you can turn off, and team invites.</td></tr>
 <tr><td>Projects, playbook rules and lessons</td><td>This is the product: your AI tools read and add to them. Lessons can come from you, from your AI tools, or from history you choose to import.</td></tr>
-<tr><td>Imported history (only from services you connect)</td><td>GitHub commits and files, Lovable chat history, Sentry, Supabase and Vercel error logs, Stripe event and webhook failures, GitHub Actions failures, and alert emails you forward. Raw history is processed in memory to find lessons; only the short lesson is stored.</td></tr>
+<tr><td>Imported history (only from services you connect)</td><td>GitHub commits and files, Lovable chat history, Sentry, Supabase and Vercel error logs, Stripe event and webhook failures, GitHub Actions failures, Clerk, Resend, Firebase, Cloudflare, Netlify, Render, Railway and PostHog errors, uptime alerts (Better Stack, UptimeRobot), bug reports your own users send through Crisp, Intercom or a Tally form, and alert emails you forward. For user bug reports we keep only the words describing the problem: names, email addresses and phone numbers are left out or removed, and chat messages that are not about a problem are not stored. Raw history is processed in memory to find lessons; only the short lesson is stored.</td></tr>
 <tr><td>Access tokens for connected services</td><td>So StackMinder can import on your behalf. Stored encrypted (AES-256-GCM) and never shown again.</td></tr>
 <tr><td>Usage records</td><td>Which AI tool checked memory and when, which rules were followed, which fixes worked. Used for the check-rate panel, alerts and the digest.</td></tr>
+<tr><td>Public playbooks (only if you publish one)</td><td>The rules you choose to publish, with names, keys, emails and project names removed, and the author name you choose. Anyone can see and copy them until you hide or delete them.</td></tr>
 <tr><td>Billing details</td><td>Handled by Stripe. We store your plan and Stripe customer and subscription ids, never your card.</td></tr>
 <tr><td>Technical logs</td><td>IP addresses for rate limiting (kept in memory only) and error logs kept by our host for up to [30] days.</td></tr>
 </table>
