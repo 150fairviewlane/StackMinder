@@ -91,3 +91,13 @@ dialog form,dialog .dlg{padding:22px;display:flex;flex-direction:column;gap:14px
 @media (max-width: 900px) { .nav a { padding: 10px 8px; } }
 
 .stats{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}.stat-tile{display:flex;flex-direction:column;gap:2px}.stat-tile .stat{font:700 30px 'Space Grotesk',system-ui,sans-serif;color:var(--brand-ink,#3730A3)}
+
+/* Free health check and shared Saves card pages */
+.check-page,.share-page{max-width:820px;margin:0 auto;padding:24px 20px 64px}
+.share-page img{width:100%;height:auto;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.15)}
+.grade-card{display:flex;gap:20px;align-items:center}
+.grade{font:700 56px/1 'Space Grotesk',sans-serif;width:96px;height:96px;border-radius:20px;display:flex;align-items:center;justify-content:center;color:#fff;flex:none}
+.grade-A{background:#16a34a}.grade-B{background:#65a30d}.grade-C{background:#ca8a04}.grade-D{background:#ea580c}.grade-F{background:#dc2626}
+.cat-critical{border-left:4px solid #dc2626}.cat-warning{border-left:4px solid #ca8a04}.cat-ok{border-left:4px solid #16a34a}
+.item-critical{border-left:4px solid #dc2626}.item-warning{border-left:4px solid #ca8a04}.item-ok{border-left:4px solid #16a34a}.item-info{border-left:4px solid #94a3b8}
+.saves-preview{width:100%;height:auto;border-radius:12px;border:1px solid #e2e8f0}

@@ -16,12 +16,16 @@ import { runSentryImport } from '../importers/sentry.js';
 import type Stripe from 'stripe';
 import { createCheckout, createPortal, createTeamCheckout, createTeamPortal, foundingOpen, PERSONAL_PRICE_KEYS, PRICE_KEYS, priceId, stripeClient } from '../billing/stripe.js';
 import { config } from '../config.js';
+import { redact } from '../security/redact.js';
 import { withUser, type Db, type Tx } from '../db.js';
 import * as mem from '../core/memory.js';
 import { advanceFixStep, checkRates } from '../core/checkRate.js';
 import { fetchGithubHistory } from '../importers/github.js';
 import { runImport } from '../importers/runner.js';
 import { adoptLibraryFix, searchLibrary } from '../library/library.js';
+import { minBuilders, searchCommunity, setSharing } from '../community/community.js';
+import { createShareCard, currentMonth, MINUTES_PER_SAVE, monthStats } from '../growth/savesCard.js';
+import { claimReferral, ensureReferralCode, processReferralRewards, referralSummary } from '../growth/referrals.js';
 import { approve, AuthorizePageError, checkAuthorizeRequest, type MetadataFetcher } from '../auth/oauth.js';
 import { pickParams } from '../auth/oauthRoutes.js';
 import { deleteAccount } from '../account/deleteAccount.js';
@@ -329,7 +333,7 @@ export function apiRouter(deps: ApiDeps): Router {
   r.get('/search', asUser(db, async (req, _res, tx) => {
     const q = z.object({ q: z.string().trim().min(1).max(2000), project: uuid.optional() }).parse(req.query);
     const results = await mem.findSimilar(tx, q.q, { projectId: q.project, limit: 10 });
-    return { results, library: await searchLibrary(tx, q.q, results.length ? 2 : 3) };
+    return { results, library: await searchLibrary(tx, q.q, results.length ? 2 : 3), community: await searchCommunity(tx, q.q) };
   }));
 
   // Copy a library fix into the user's own memory ("Save to my memory").
@@ -621,6 +625,68 @@ export function apiRouter(deps: ApiDeps): Router {
       res.json(url ? { url } : { connected: true });
     } catch (err) {
       next(new HttpError(502, `Could not reach Lovable sign-in: ${(err as Error).message}`));
+    }
+  });
+
+  // --- Growth: Saves card, referrals, community library ----------------------
+  r.get('/saves', asUser(db, async (req, _res, tx) => {
+    const month = z.string().regex(/^\d{4}-\d{2}$/).optional().parse(req.query.month) ?? currentMonth();
+    return { stats: await monthStats(tx, month), minutes_per_save: MINUTES_PER_SAVE };
+  }));
+
+  r.post('/share-cards', async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const b = z.object({ month: z.string().regex(/^\d{4}-\d{2}$/).optional(), name: z.string().trim().max(30).nullable().optional() }).parse(req.body ?? {});
+      const month = b.month ?? currentMonth();
+      const stats = await withUser(db, userId, (tx) => monthStats(tx, month));
+      await ensureReferralCode(db, userId);
+      // Only a first name, and only if the person typed one.
+      const name = b.name ? redact(b.name).replace(/[^\p{L}\p{N} .'-]/gu, '').split(' ')[0].slice(0, 20) || null : null;
+      const code = await createShareCard(db, userId, stats, name);
+      const url = `${config.appUrl}/s/${code}`;
+      res.json({ code, url, image_wide: `${url}.png`, image_square: `${url}.png?size=square`, stats });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  r.get('/referrals', async (req, res, next) => {
+    try {
+      await processReferralRewards(db, stripe(), req.user!.id).catch((err) => console.warn('[referrals]', err.message));
+      res.json(await referralSummary(db, req.user!.id));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  r.post('/referrals/claim', async (req, res, next) => {
+    try {
+      const { code } = z.object({ code: z.string().max(40) }).parse(req.body);
+      const out = await claimReferral(db, req.user!.id, code);
+      res.status(out.ok ? 200 : 400).json(out.ok ? { ok: true } : { error: out.reason });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  r.get('/community', async (req, res, next) => {
+    try {
+      const p = (await db.query(`select share_fixes from profiles where id = $1`, [req.user!.id])).rows[0];
+      const n = (await db.query(`select count(*)::int as n from community_contributions where user_id = $1`, [req.user!.id])).rows[0].n;
+      res.json({ sharing: Boolean(p?.share_fixes), shared: n, min_builders: minBuilders() });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  r.post('/community', async (req, res, next) => {
+    try {
+      const { share } = z.object({ share: z.boolean() }).parse(req.body);
+      const shared = await setSharing(db, req.user!.id, share);
+      res.json({ sharing: share, shared });
+    } catch (err) {
+      next(err);
     }
   });
 

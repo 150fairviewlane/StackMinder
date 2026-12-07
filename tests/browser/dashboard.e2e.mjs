@@ -111,6 +111,12 @@ try {
   await go('#/');
   check(await visible('repeat bugs stopped'), 'overview shows the repeat bugs stopped counter');
   await page.screenshot({ path: 'docs/screenshots/ipad-overview-counter.png', fullPage: false });
+  check(await visible('Make my Saves card'), 'overview offers the shareable Saves card');
+  await page.getByRole('button', { name: 'Make my Saves card' }).click();
+  await page.waitForTimeout(400);
+  check(await visible('Name on the card') && await page.getByRole('button', { name: 'Make the card' }).isVisible(), 'Saves card dialog opens');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
   await page.locator('a.card', { hasText: 'Client Portal' }).click();
   await page.waitForTimeout(900);
   check(await visible('Import history') && await visible('Copy context pack'), 'project page shows imports and context pack');
@@ -184,6 +190,13 @@ try {
   await page.screenshot({ path: 'docs/screenshots/ipad-integrations-chat.png', fullPage: false });
   await go('#/account');
   check(await visible('Delete my account') && await visible('Privacy policy'), 'account page has delete account and legal links');
+  check(await visible('Invite friends, get free months') && await visible('Community fix library'), 'account page has invites and the community library');
+  await page.locator('h2', { hasText: 'Invite friends' }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'docs/screenshots/ipad-invite-community.png', fullPage: false });
+  await page.goto(`${base}/check`);
+  await page.waitForTimeout(500);
+  check(await page.getByRole('heading', { name: 'Free Stack Health Check' }).isVisible() && await page.getByRole('button', { name: 'Check my stack' }).isVisible(), 'free health check page opens without signing in');
+  await page.screenshot({ path: 'docs/screenshots/ipad-health-check.png', fullPage: false });
   await page.goto(`${base}/privacy`);
   check(await page.getByRole('heading', { name: 'Privacy policy' }).isVisible(), 'privacy policy page opens');
   await page.goto(`${base}/terms`);

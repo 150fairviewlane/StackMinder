@@ -132,6 +132,9 @@ function loading() {
 // ---------------------------------------------------------------------------
 
 async function boot() {
+  // Invite links (?ref=CODE): remember the code until the person signs in.
+  const ref = new URLSearchParams(location.search).get('ref');
+  if (ref && /^[a-z0-9]{6,16}$/i.test(ref)) localStorage.setItem('dfx_ref', ref.toLowerCase());
   cfg = await fetch('/api/config').then((r) => r.json());
   if (cfg.supabaseUrl && cfg.supabaseAnonKey && window.supabase) {
     supabase = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
@@ -193,6 +196,7 @@ function renderSignIn() {
             h('button.btn', { onclick: () => { sessionStorage.setItem('dfx-demo', '1'); token = 'demo'; route(); } }, 'Open the demo'))
         : null,
       !cfg?.supabaseUrl ? h('p.small.muted', 'Setup note: add SUPABASE_URL and SUPABASE_ANON_KEY in Replit Secrets to turn on sign-in.') : null,
+      h('p.small', 'Not ready to sign up? ', h('a', { href: '/check' }, 'Run the free Stack Health Check'), ' on your app first.'),
       h('p.tiny.muted', 'By signing in you agree to the ', h('a', { href: '/terms' }, 'terms'), ' and ', h('a', { href: '/privacy' }, 'privacy policy'), '.'),
     ),
   );
@@ -228,6 +232,11 @@ async function route() {
   loading();
   try {
     me = await api('/me');
+    const pendingRef = localStorage.getItem('dfx_ref');
+    if (pendingRef && token !== 'demo') {
+      localStorage.removeItem('dfx_ref');
+      api('/referrals/claim', { method: 'POST', body: { code: pendingRef } }).then(() => toast('Invite accepted. Welcome!')).catch(() => {});
+    }
     await (routes[name] || renderHome)(arg);
   } catch (err) {
     if (!token) return renderSignIn();
@@ -253,6 +262,8 @@ async function renderHome() {
       h('div.row', h('a.btn.primary', { href: '#/memories?new=1' }, 'Add a lesson'), h('button.btn', { onclick: newProject }, 'New project'))),
     renderOnboarding(onboarding),
     renderStats(stats),
+    stats ? h('div.card.soft.spread', h('div', h('b', 'Show off your month'), h('p.small', 'Make an image of what DejaFixed stopped this month, sized for X, LinkedIn and Reddit, with your invite link on it.')),
+      h('button.btn.primary', { onclick: savesCardDialog }, 'Make my Saves card')) : null,
     renderAlerts(alerts.alerts),
     h('section.stack', h('h2', 'Projects'),
       projects.length
@@ -274,6 +285,41 @@ function renderStats(s) {
     tile(s.live, 'live errors matched to a known fix', 'From Sentry, Supabase, Vercel, Stripe, CI and your alert inbox'),
     tile(s.held, 'remembered fixes that held', 'Agents confirmed a remembered fix worked again'),
     tile(s.rules_followed, 'times your playbook was followed', null));
+}
+
+/** The shareable monthly Saves card. */
+function savesCardDialog() {
+  const now = new Date();
+  const months = [0, 1].map((back) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1)).toISOString().slice(0, 7));
+  const month = h('select', months.map((m, i) => h('option', { value: m }, `${new Date(m + '-01T00:00:00Z').toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })}${i ? '' : ' (so far)'}`)));
+  const name = h('input', { type: 'text', placeholder: 'First name (optional)', maxlength: 20, value: (me.profile?.display_name || '').split(' ')[0] });
+  const out = h('div.stack');
+  const make = async () => {
+    try {
+      const r = await api('/share-cards', { method: 'POST', body: { month: month.value, name: name.value.trim() || null } });
+      const text = `My AI coding agents didn't repeat ${r.stats.stopped} bug${r.stats.stopped === 1 ? '' : 's'} they'd already fixed this month, thanks to DejaFixed.`;
+      const download = async (url, file) => {
+        const blob = await fetch(url).then((x) => x.blob());
+        const f = new File([blob], file, { type: 'image/png' });
+        if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f], text: `${text} ${r.url}` }); return; } catch { /* cancelled: fall back to download */ } }
+        const a = h('a', { href: URL.createObjectURL(blob), download: file }); document.body.append(a); a.click(); a.remove();
+      };
+      const enc = encodeURIComponent;
+      out.replaceChildren(
+        h('img.saves-preview', { src: r.image_wide, alt: 'Your Saves card' }),
+        h('div.row',
+          h('button.btn.primary', { onclick: () => download(r.image_wide, 'dejafixed-saves.png') }, 'Save image (X, LinkedIn)'),
+          h('button.btn', { onclick: () => download(r.image_square, 'dejafixed-saves-square.png') }, 'Square (Reddit, Instagram)'),
+          h('button.btn', { onclick: () => copy(r.url, 'Link copied') }, 'Copy link')),
+        h('div.row',
+          h('a.btn.small', { href: `https://x.com/intent/post?text=${enc(text)}&url=${enc(r.url)}`, target: '_blank', rel: 'noopener' }, 'Post on X'),
+          h('a.btn.small', { href: `https://www.linkedin.com/sharing/share-offsite/?url=${enc(r.url)}`, target: '_blank', rel: 'noopener' }, 'Share on LinkedIn'),
+          h('a.btn.small', { href: `https://www.reddit.com/submit?url=${enc(r.url)}&title=${enc(text)}`, target: '_blank', rel: 'noopener' }, 'Post to Reddit')),
+        h('p.tiny.muted', 'The card shows only totals and the first name you typed, never your code, errors or projects. Friends who join through it earn you a free month.'));
+    } catch (err) { showError(err); }
+  };
+  dialog('Your Saves card', h('div.stack', h('div.row', h('label', { style: 'flex:1' }, 'Month', month), h('label', { style: 'flex:1' }, 'Name on the card', name)), out),
+    () => [h('button.btn.primary', { onclick: make }, 'Make the card')]);
 }
 
 /** A ready-to-paste message for any AI tool: the error and the fix that worked. */
@@ -1102,7 +1148,17 @@ async function renderJoin() {
 }
 
 async function renderAccount() {
-  const billing = await api('/billing').catch(() => null);
+  const [billing, refs, community] = await Promise.all([
+    api('/billing').catch(() => null),
+    api('/referrals').catch(() => null),
+    api('/community').catch(() => null),
+  ]);
+  const demo = me.user.id === '00000000-0000-4000-8000-00000000d3e0';
+  const shareBox = h('input', { type: 'checkbox', checked: Boolean(community?.sharing), disabled: demo });
+  shareBox.addEventListener('change', async () => {
+    try { const r = await api('/community', { method: 'POST', body: { share: shareBox.checked } }); toast(r.sharing ? `Sharing ${r.shared} fix${r.shared === 1 ? '' : 'es'} anonymously. Thank you!` : 'Stopped sharing. Your shared fixes were removed.'); }
+    catch (err) { shareBox.checked = !shareBox.checked; showError(err); }
+  });
   const digest = h('input', { type: 'checkbox', checked: me.profile?.digest_opt_in });
   digest.addEventListener('change', () => api('/me', { method: 'PATCH', body: { digest_opt_in: digest.checked } }).then(() => toast('Saved')));
   const plan = me.plan || me.profile?.plan || 'free';
@@ -1126,6 +1182,17 @@ async function renderAccount() {
       h('div.row', h('span.small', 'Download all your memory:'),
         h('button.btn.small', { onclick: () => downloadExport('markdown') }, 'Markdown'),
         h('button.btn.small', { onclick: () => downloadExport('json') }, 'JSON'))),
+    refs ? h('section.card.stack',
+      h('h2', 'Invite friends, get free months'),
+      h('p.small', `Every friend who joins and connects an AI tool gets you one month free${refs.free_until ? '' : ' (up to 12 a year)'}. On a paid plan it comes off your next bill; on Free you get a month of Builder.`),
+      h('div.row', h('div.code', { style: 'flex:1 1 240px' }, refs.link), h('button.btn.primary', { onclick: () => copy(refs.link, 'Invite link copied') }, 'Copy link')),
+      h('p.small', `${refs.joined} joined · ${refs.rewarded} free month${refs.rewarded === 1 ? '' : 's'} earned${refs.pending ? ` · ${refs.pending} waiting for their first connected tool` : ''}${refs.free_until ? ` · Builder free until ${fmtDate(refs.free_until)}` : ''}`)) : null,
+    community ? h('section.card.stack',
+      h('h2', 'Community fix library'),
+      h('p.small', `Help other builders and get their fixes in return. When you opt in, your fixes are shared anonymously: secrets, emails, links to your app and your project names are removed, and an error is only shown to others once at least ${community.min_builders} different builders have hit it. Nobody can see who shared what.`),
+      h('label.check', shareBox, 'Share my fixes anonymously with the DejaFixed community'),
+      community.sharing ? h('p.tiny.muted', `${community.shared} of your fixes are shared. Turning this off removes them.`) : null,
+      h('p.tiny.muted', 'Your AI tools see community fixes either way, marked "from the DejaFixed community".')) : null,
     h('h2', 'Plans'),
     billing?.founding_open ? h('div.card', { style: 'background:#FEF3C7;border-color:transparent' }, h('p', h('b', 'Founding members: '), 'Builder for $5/month, locked in for life.')) : null,
     h('div.grid',

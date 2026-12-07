@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Free Stack Health Check · DejaFixed</title>
+<meta name="description" content="Paste your GitHub repo and get a report card in a minute: exposed keys, retired AI models, unsafe database settings and broken email setup. Free, no sign-up.">
+<meta property="og:title" content="Free Stack Health Check for vibe-coded apps">
+<meta property="og:description" content="Exposed keys, retired AI models, open databases, broken email setup. One minute, no sign-up.">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="topbar"><a class="brand" href="/"><span>DejaFixed</span></a></header>
+<main class="check-page stack">
+  <h1>Free Stack Health Check</h1>
+  <p class="lead">Paste your app's GitHub address. In about a minute you get a report card: exposed keys, retired AI models, unsafe database settings and broken email setup. No sign-up, and nothing is stored.</p>
+  <form id="form" class="card stack">
+    <label>GitHub repository (public)
+      <input id="repo" type="text" placeholder="https://github.com/you/your-app" autocomplete="off" autocapitalize="off" spellcheck="false">
+    </label>
+    <label>Your domain (optional, checks email setup)
+      <input id="domain" type="text" placeholder="myapp.com" autocomplete="off" autocapitalize="off" spellcheck="false">
+    </label>
+    <details>
+      <summary>Using Supabase? Check which tables anyone can read (optional)</summary>
+      <div class="stack">
+        <p class="small muted">Use the <b>public</b> key (anon or sb_publishable_), the one already in your website. Never paste the secret key. We only count rows, we never read them.</p>
+        <label>Supabase project address <input id="sburl" type="text" placeholder="https://abcdefghijklmnopqrst.supabase.co" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <label>Public (anon) key <input id="sbkey" type="text" placeholder="sb_publishable_... or eyJ..." autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      </div>
+    </details>
+    <button class="btn primary" id="go" type="submit">Check my stack</button>
+    <p class="tiny muted">Public repositories only. Found secrets are never shown, only the file and line. Up to 5 checks an hour.</p>
+  </form>
+  <section id="out" class="stack" aria-live="polite"></section>
+</main>
+<script src="/check.js"></script>
+</body>
+</html>

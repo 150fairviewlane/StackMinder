@@ -861,5 +861,102 @@ create table if not exists public.chat_connections (
 create index if not exists chat_connections_workspace on public.chat_connections (provider, workspace_id);
 alter table public.chat_connections enable row level security;
 
-insert into public.schema_version (id, version) values (1, 4)
+-- ---------------------------------------------------------------------------
+-- Run 6: growth. Saves cards, referrals, community fixes.
+-- ---------------------------------------------------------------------------
+
+alter table public.profiles add column if not exists referral_code text;
+create unique index if not exists profiles_referral_code on public.profiles (referral_code) where referral_code is not null;
+alter table public.profiles add column if not exists share_fixes boolean not null default false;  -- opted in to the community library
+
+-- Who invited whom. A reward is given when the friend becomes active
+-- (connects an AI tool and gets a first answer), not at sign-up, so fake
+-- accounts earn nothing. Server-side only.
+create table if not exists public.referrals (
+  id uuid primary key default gen_random_uuid(),
+  referrer_id uuid not null references auth.users (id) on delete cascade,
+  referred_id uuid not null unique references auth.users (id) on delete cascade,
+  status text not null default 'pending' check (status in ('pending', 'rewarded', 'capped')),
+  reward text,                       -- 'stripe_credit' or 'plan_grant'
+  created_at timestamptz not null default now(),
+  rewarded_at timestamptz
+);
+create index if not exists referrals_referrer on public.referrals (referrer_id);
+alter table public.referrals enable row level security;
+
+-- Free time on a paid plan (referral rewards for people without a
+-- subscription). effectivePlan() counts an active grant.
+create table if not exists public.plan_grants (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  plan text not null default 'builder' check (plan in ('builder', 'pro')),
+  starts_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  reason text not null default 'referral',
+  created_at timestamptz not null default now()
+);
+create index if not exists plan_grants_user on public.plan_grants (user_id, expires_at);
+alter table public.plan_grants enable row level security;
+drop policy if exists own_grants on public.plan_grants;
+create policy own_grants on public.plan_grants for select to authenticated using (user_id = auth.uid());
+grant select on public.plan_grants to authenticated;
+
+-- Shareable Saves cards: a frozen snapshot of a month's numbers. The public
+-- page shows only these numbers and the first name the person chose.
+create table if not exists public.share_cards (
+  code text primary key,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  month text not null,               -- YYYY-MM
+  stats jsonb not null,
+  display_name text,
+  created_at timestamptz not null default now(),
+  views int not null default 0
+);
+create index if not exists share_cards_user on public.share_cards (user_id, month);
+alter table public.share_cards enable row level security;
+
+-- Community library: anonymized fixes from people who opted in. Never read
+-- directly: search_community() returns only errors that at least 3
+-- different builders hit, with no user, project or lesson ids.
+create table if not exists public.community_contributions (
+  lesson_id uuid primary key references public.lessons (id) on delete cascade,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  error_signature text not null,
+  error_headline text not null,
+  fix text not null,
+  worked boolean not null default false,
+  updated_at timestamptz not null default now()
+);
+create index if not exists community_sig_trgm on public.community_contributions using gin (error_signature extensions.gin_trgm_ops);
+alter table public.community_contributions enable row level security;
+
+create or replace function public.search_community(p_signature text, p_min_builders int default 3, p_limit int default 1)
+returns table (error_headline text, fix text, builders int, worked int, score real)
+language sql stable security definer set search_path = public, extensions as $$
+  with m as (
+    select c.*, similarity(c.error_signature, p_signature) as sim
+      from public.community_contributions c
+     where coalesce(p_signature, '') <> '' and c.error_signature % p_signature
+  ),
+  best as (
+    -- group near-identical errors under the closest signature
+    select error_signature, max(sim) as sim from m where sim >= 0.45 group by error_signature
+  ),
+  agg as (
+    select count(distinct m.user_id)::int as builders,
+           count(*) filter (where m.worked)::int as worked,
+           max(b.sim)::real as score
+      from m join best b on b.error_signature = m.error_signature
+  )
+  select (select m.error_headline from m join best b using (error_signature) order by m.worked desc, m.updated_at desc limit 1),
+         (select m.fix from m join best b using (error_signature) order by m.worked desc, m.updated_at desc limit 1),
+         agg.builders, agg.worked, agg.score
+    from agg
+   where agg.builders >= greatest(coalesce(p_min_builders, 3), 3)
+   limit greatest(1, least(coalesce(p_limit, 1), 5))
+$$;
+revoke execute on function public.search_community(text, int, int) from public, anon;
+grant execute on function public.search_community(text, int, int) to authenticated;
+
+insert into public.schema_version (id, version) values (1, 5)
   on conflict (id) do update set version = excluded.version, applied_at = now();

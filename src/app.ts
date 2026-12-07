@@ -1,4 +1,7 @@
 import path from 'node:path';
+import { HealthInputError, runHealthCheck } from './healthcheck/check.js';
+import { cardPng, cardSvg, getShareCard } from './growth/savesCard.js';
+import { shareCardPage } from './growth/sharePage.js';
 import { readChatState } from './chat/connections.js';
 import { finishSlackInstall, handleSlackEvent, verifySlack } from './chat/slack.js';
 import { finishDiscordInstall, handleDiscordInteraction, verifyDiscord } from './chat/discord.js';
@@ -38,6 +41,8 @@ export interface AppDeps {
   drafter?: import('./playbook/draft.js').Drafter;
   /** Stripe client (tests pass one; null turns payments off). */
   stripe?: Stripe | null;
+  /** DNS TXT lookups for the free health check (tests pass a fake). */
+  resolveTxt?: (name: string) => Promise<string[][]>;
   /** Rate limiter (tests pass one with their own clock). */
   limiter?: RateLimiter;
   /** Fetches OAuth client metadata documents (tests pass a fake). */
@@ -179,6 +184,46 @@ export function createApp(deps: AppDeps): Express {
     });
   }
 
+  // Free Stack Health Check (no sign-up). Tight limits: it calls GitHub,
+  // DNS and Supabase for anonymous visitors.
+  app.post(
+    '/public/health-check',
+    limitBy(limiter, 'health-ip', { max: 5, windowMs: 3_600_000 }, ip),
+    limitBy(limiter, 'health-all', { max: 300, windowMs: 3_600_000 }, () => 'all'),
+    express.json({ limit: '20kb' }),
+    async (req, res) => {
+      try {
+        const b = (req.body ?? {}) as Record<string, unknown>;
+        const str = (v: unknown) => (typeof v === 'string' ? v.slice(0, 500) : null);
+        const report = await runHealthCheck(
+          { repo: str(b.repo), domain: str(b.domain), supabaseUrl: str(b.supabase_url), supabaseKey: str(b.supabase_key) },
+          { fetchImpl: deps.fetchImpl, resolveTxt: deps.resolveTxt, githubToken: process.env.HEALTHCHECK_GITHUB_TOKEN || null },
+        );
+        res.set('Cache-Control', 'no-store').json(report);
+      } catch (err) {
+        if (err instanceof HealthInputError) return void res.status(400).json({ error: err.message });
+        console.warn('[health-check] failed:', (err as Error).message);
+        res.status(500).json({ error: 'The check could not finish. Please try again.' });
+      }
+    },
+  );
+
+  // Shareable Saves cards: public page (with preview image tags) and the image.
+  app.get(/^\/s\/([A-Za-z0-9_-]{8,20})\.png$/, limitBy(limiter, 'card-ip', { max: 120 }, ip), async (req, res) => {
+    const card = await getShareCard(deps.db, (req.params as unknown as string[])[0]);
+    if (!card) return void res.status(404).end();
+    const size = req.query.size === 'square' ? 'square' : 'wide';
+    const link = card.referral_code ? `${config.appUrl.replace(/^https?:\/\//, '')}/?ref=${card.referral_code}` : config.appUrl;
+    res.set('Cache-Control', 'public, max-age=86400').type('png').send(cardPng(cardSvg(card.stats, { size, name: card.display_name, link })));
+  });
+  app.get(/^\/s\/([A-Za-z0-9_-]{8,20})$/, limitBy(limiter, 'card-ip', { max: 120 }, ip), async (req, res) => {
+    const code = (req.params as unknown as string[])[0];
+    const card = await getShareCard(deps.db, code);
+    if (!card) return void res.status(404).send('Not found');
+    await deps.db.query(`update share_cards set views = views + 1 where code = $1`, [code]).catch(() => {});
+    res.set('Cache-Control', 'public, max-age=300').type('html').send(shareCardPage(card, config.appUrl));
+  });
+
   // Weekly digest unsubscribe links.
   app.use('/unsubscribe', limitBy(limiter, 'public-ip', LIMITS.publicPerIp, ip));
   mountUnsubscribe(app, deps.db);
@@ -243,7 +288,7 @@ export function createApp(deps: AppDeps): Express {
     res.sendFile(require.resolve(f));
   });
   app.use(express.static(PUBLIC_DIR, { extensions: ['html'], maxAge: '5m' }));
-  app.get(/^\/(?!api|mcp|vendor|internal|oauth|webhooks|unsubscribe|\.well-known).*/, (_req, res) => res.sendFile(path.join(PUBLIC_DIR, 'index.html')));
+  app.get(/^\/(?!api|mcp|vendor|internal|oauth|webhooks|unsubscribe|public\/|s\/|\.well-known).*/, (_req, res) => res.sendFile(path.join(PUBLIC_DIR, 'index.html')));
 
   return app;
 }

@@ -11,7 +11,7 @@
 <header class="topbar"><a class="brand" href="/"><span>DejaFixed</span></a></header>
 <main class="legal">
 <h1>Privacy policy</h1>
-<p class="muted">Last updated: December 6, 2026</p>
+<p class="muted">Last updated: December 7, 2026</p>
 <div class="draft"><b>Draft.</b> This policy has not yet been reviewed by a lawyer. It describes how DejaFixed actually works today. Items in [brackets] must be filled in before launch.</div>
 
 <h2>The short version</h2>
@@ -53,7 +53,19 @@
 <p>Data is stored in [region, e.g. the United States].</p>
 
 <h2>Who can see your data</h2>
-<p>Only you, and the AI tools you connect with your own key or one-tap sign-in. If you share a project with a team, members of that team can see and add to that project's lessons and rules. Nothing else is shared.</p>
+<p>Only you, and the AI tools you connect with your own key or one-tap sign-in. If you share a project with a team, members of that team can see and add to that project's lessons and rules. Nothing else is shared, except in the three cases below, each of which you choose.</p>
+
+<h3>Community fix library (off unless you turn it on)</h3>
+<p>If you turn on "Share my fixes anonymously" (Account page), we share the error pattern and the fix text of your lessons with other DejaFixed users. Before anything is shared, we remove secrets, email addresses, phone numbers and card numbers, links (except well-known documentation sites), your app's addresses, repository names and your project names. Error patterns have numbers, ids, file paths and quoted values stripped. We never share your name, email, account, project or which lesson a fix came from. An error is shown to others only after at least 3 different people have hit it, so no single person's fix can be traced back to them. Turning sharing off, deleting a lesson or deleting your account removes your shared fixes right away.</p>
+
+<h3>Saves cards you share</h3>
+<p>When you make a Saves card, we store a snapshot of that month's totals (repeat bugs stopped, estimated hours saved, playbook uses, new fixes) and the first name you typed, if any. Anyone with the card's link can see it. It contains no code, errors, projects or email. Your invite code is printed on it. Deleting your account deletes your cards.</p>
+
+<h3>Invites</h3>
+<p>If you join through a friend's invite link, we record who invited you so we can give them their free month. They can see how many people joined through their link and whether those people connected a tool, never who they are or what they saved.</p>
+
+<h3>Free Stack Health Check</h3>
+<p>The free check at /check reads the public GitHub repository, domain and (optionally) Supabase address you enter. We do not store what you enter or the report. Secrets found in a repository are never shown or kept: the report only says what kind of key and where. For Supabase we only count how many rows the public key can see; we never read the rows.</p>
 
 <h2>How long we keep it</h2>
 <p>Until you delete it or your account. Deleting a lesson or project removes it right away. Deleting your account removes your profile, projects, lessons, rules, keys, stored tokens, alerts and usage records right away, cancels any subscription, and deletes teams you own. Backups held by our database provider are overwritten within [7] days. Stripe keeps payment records as the law requires.</p>

@@ -11,6 +11,7 @@ import { withUser, type Db, type Tx } from '../db.js';
 import * as mem from '../core/memory.js';
 import { PlanLimitError } from '../plans.js';
 import { adoptLibraryFix, isLibraryId, LIB_PREFIX, searchLibrary, type LibraryHit } from '../library/library.js';
+import { formatCommunity, searchCommunity } from '../community/community.js';
 
 export interface McpUserContext {
   db: Db;
@@ -244,6 +245,7 @@ export function buildMcpServer(ctx: McpUserContext): McpServer {
         // the built-in library, so day one is useful too.
         const strong = hits.some((h) => (h.score ?? 0) >= 0.3 || h.matched_by === 'both');
         const lib = strong ? [] : await searchLibrary(tx, error_message, hits.length ? 1 : 2);
+        const community = strong ? null : await searchCommunity(tx, error_message);
         await mem.logCheck(tx, ctx.userId, {
           tool: ctx.tool,
           mcpTool: 'find_similar_error',
@@ -252,7 +254,7 @@ export function buildMcpServer(ctx: McpUserContext): McpServer {
           query: error_message,
           resultCount: hits.length,
         });
-        if (!hits.length && !lib.length) {
+        if (!hits.length && !lib.length && !community) {
           return text(
             'No match in memory. This looks new. After you fix it, call save_lesson so it is remembered next time.',
           );
@@ -273,6 +275,7 @@ export function buildMcpServer(ctx: McpUserContext): McpServer {
           parts.push('No match in the user\'s own memory.');
         }
         if (lib.length) parts.push(`${LIBRARY_NOTE}\n${lib.map((h, i) => formatLibraryHit(h, i)).join('\n')}`);
+        if (community) parts.push(`${formatCommunity(community)}\n(Community notes are general advice from other people's projects. Check it fits before applying.)`);
         parts.push('Try the best match first. Afterwards call mark_fix_outcome with its lesson_id and whether it worked.');
         return text(parts.join('\n\n'));
       }),

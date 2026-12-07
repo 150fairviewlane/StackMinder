@@ -16,6 +16,9 @@ import { sendWeeklyDigests } from './alerts/digest.js';
 import { embedPendingLessons } from './search/semantic.js';
 import { runAutoPush, runAutoSync } from './automation/autopilot.js';
 import { deliverChatAlertsForAll } from './chat/notify.js';
+import { syncAllContributions } from './community/community.js';
+import { processReferralRewards } from './growth/referrals.js';
+import { stripeClient } from './billing/stripe.js';
 
 export async function runAlertsForAll(db: Db, now = new Date()) {
   const users = (await db.query(`select id from profiles`)).rows as { id: string }[];
@@ -31,6 +34,9 @@ export async function runAlertsForAll(db: Db, now = new Date()) {
     console.warn('[chat] delivery failed:', err.message);
     return { users: 0, sent: 0 };
   });
+  // Daily housekeeping for growth features. Failures never stop alerts.
+  await processReferralRewards(db, stripeClient()).catch((err) => console.warn('[referrals]', err.message));
+  await syncAllContributions(db).catch((err) => console.warn('[community]', err.message));
   return { users: users.length, added, chat_sent: chat.sent };
 }
 
