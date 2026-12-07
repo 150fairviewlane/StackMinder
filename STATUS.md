@@ -1,10 +1,10 @@
 # DejaFixed: build status
 
-**Updated:** December 6, 2026, evening: pre-launch fixes and live-error sources (see "Run 4" below).
-**Earlier:** December 6 (coding playbook), December 5 (Phase 1 and hardening).
-**Result:** Phase 1 is built and hardened, three Phase 2 features are built, DejaFixed is a coding playbook as well as a bug memory, and the pre-launch gaps from the product audit are closed in code. **182 automated tests** pass against a real Postgres database (with pgvector), and **42 browser checks** pass in headless Chrome at iPad and phone sizes. Nothing has been pushed to GitHub or deployed yet.
+**Updated:** December 7, 2026: more live sources (Clerk, Resend, OpenAI/Anthropic, Firebase, Cloudflare) and Slack/Discord (see "Run 5" below).
+**Earlier:** December 6 (pre-launch fixes and first live sources; coding playbook), December 5 (Phase 1 and hardening).
+**Result:** Phase 1 is built and hardened, three Phase 2 features are built, DejaFixed is a coding playbook as well as a bug memory, and the pre-launch gaps from the product audit are closed in code. **201 automated tests** pass against a real Postgres database (with pgvector), and **46 browser checks** pass in headless Chrome at iPad and phone sizes. Nothing has been pushed to GitHub or deployed yet.
 
-Where the code is: the attached `dejafixed.zip` (also in the project files folder `dejafixed/`). It includes the full git history (32 commits). Every judgment call is in `DECISIONS.md`.
+Where the code is: the attached `dejafixed.zip` (also in the project files folder `dejafixed/`). It includes the full git history (35 commits). Every judgment call is in `DECISIONS.md`.
 
 ## What's done and how it was tested
 
@@ -75,6 +75,21 @@ The MCP server has 9 tools (was 7).
 
 Live errors only link to a remembered fix on a strong match; anything new is saved as an open problem. Pro autopilot now checks the live sources daily.
 
+### Run 5: more sources, Slack and Discord (Dec 7)
+
+| Piece | What it means for you | Tested how |
+|-------|-----------------------|-----------|
+| Clerk | Sign-ins and sign-ups that fail because of setup (domain, social sign-in, bot protection). Wrong passwords are ignored. | Simulated Clerk logs API |
+| Resend | Emails that bounce or fail (e.g. password resets), grouped by subject; send requests Resend rejected (unverified domain, limits). | Simulated Resend API |
+| OpenAI and Anthropic | Key works and has credit (no tokens used). Finds retired or soon-retired model names in your GitHub code, with the official replacement, 60 days ahead. Flags model names your key can't use. | Simulated APIs and repo; retirement list from both providers' pages (Dec 6) |
+| Firebase | Errors from Cloud Functions, Firestore, Auth and Hosting logs. | Simulated Google sign-in (real signed key) and Cloud Logging |
+| Cloudflare | Worker errors, failed Pages builds, nameservers not switched, SSL "Flexible" (too many redirects), certificates not active. | Simulated Cloudflare API |
+| Slack | Alerts posted to a channel. When someone says "fixed it" in a thread that started with an error, the fix is saved and DejaFixed confirms in the thread. | Signed Slack events, simulated Slack API |
+| Discord | Alerts posted to a channel. "Save fix to DejaFixed" on any message saves the fix (Discord can't be watched message by message on Autoscale). | Signed Discord interactions (real Ed25519) |
+| Library | 21 more fixes for these services (132 in total). | Matching tests |
+
+Slack and Discord alerts work today by pasting a channel webhook address. One-tap "Add to Slack/Discord" and saving fixes from chat need the two apps you create (below).
+
 ## Needs a live check (could not be tested for real from here)
 
 These were built from each service's official docs and tested with simulated responses. Suggested order:
@@ -102,6 +117,16 @@ New from run 4:
 18. **Alert inbox:** Resend Inbound on a subdomain (MX record), webhook URL and signing secret; forward one real failure email. Confirm the endpoint for fetching the email body.
 19. **Delete account** on the real Supabase project with `SUPABASE_SERVICE_ROLE_KEY` set.
 
+New from run 5:
+
+20. **Clerk:** one check with a real secret key; confirm the field names in the logs response (Clerk's docs show no full example).
+21. **Resend:** a Full access key; confirm bounced/failed emails and `/logs` appear.
+22. **OpenAI and Anthropic:** one check with real keys on a repo that uses a model; confirm no false "can't use" warnings.
+23. **Firebase:** a real service account with Logs Viewer; confirm Cloud Functions errors appear.
+24. **Cloudflare:** a real token; confirm the Workers Observability response and permission names.
+25. **Slack app** from `docs/slack-app-manifest.yml`: Add to Slack, test message, invite the bot, say "fixed it" in an error thread.
+26. **Discord app:** Add to Discord, `npm run discord:register`, use "Save fix to DejaFixed" on a reply.
+
 ## Things only you can do
 
 - Create the GitHub repo and ask me to push.
@@ -109,14 +134,16 @@ New from run 4:
 - Have a lawyer review `/privacy` and `/terms` and fill in the [bracketed] company details.
 - Pick an inbound email provider (Resend recommended), add the MX record for e.g. `inbox.dejafixed.com`, and set `INBOUND_EMAIL_DOMAIN`, `INBOUND_WEBHOOK_SECRET`, `RESEND_INBOUND_SIGNING_SECRET`.
 - Set `SUPABASE_SERVICE_ROLE_KEY` in Replit Secrets (for account deletion).
-- No OAuth apps need registering: AI tools register themselves with DejaFixed.
+- No OAuth apps need registering for AI tools: they register themselves with DejaFixed.
+- Create the Slack app (paste `docs/slack-app-manifest.yml`, about 2 minutes) and the Discord application (README "Slack and Discord"), and add their 6 secrets. Until then, Slack and Discord work for alerts by pasting a webhook address.
+- Refresh the AI model retirement list (`src/library/models.ts`) when OpenAI or Anthropic announce retirements (or ask me to).
 
 ## What's left / suggested next
 
 - Push the code to `150fairviewlane/dejafixed` (waiting for you to create the repo).
 - Do the live checks above, in the order of the README.
 - Pre-launch checks from the brief: dejafix.com registration date, USPTO trademark search, buy dejafixed.com.
-- Ideas not built yet (from the audit): Lovable Cloud logs, Netlify/Render/Railway, PostHog, Firebase, Resend bounces; a Claude Code plugin with hooks; Copilot instructions; GitHub sign-in instead of pasted tokens; rate limits shared across instances (today they are per instance, fine for one Replit deployment); smarter "outdated lesson" detection; a team activity feed.
+- Ideas not built yet: Netlify/Render/Railway, PostHog, an uptime monitor, user bug reports (Crisp, Intercom, Tally), Lovable Cloud logs, Firebase Crashlytics; a Claude Code plugin with hooks; Copilot instructions; GitHub sign-in instead of pasted tokens; rate limits shared across instances (today they are per instance, fine for one Replit deployment); smarter "outdated lesson" detection; a team activity feed.
 
 ## How to resume or re-run the tests
 

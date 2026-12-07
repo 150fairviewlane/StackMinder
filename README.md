@@ -140,6 +140,13 @@ DejaFixed can read real errors from the services your app runs on and tell you w
 - **Stripe:** a **restricted** key (`rk_...`) with *read* access to Events, Webhook Endpoints and PaymentIntents. Reads failed webhook deliveries, disabled webhooks and payment errors caused by code (not ordinary card declines). Secret keys work too, but a restricted key is safer.
 - **GitHub Actions:** uses your GitHub connection; add *Actions: Read* to the fine-grained token and tick **Watch GitHub Actions** in project settings. Reads failed workflow runs.
 
+More services, same idea (connect on **Integrations**, then switch on in the project's **Settings**):
+- **Clerk:** the secret key (`sk_live_...`). Reports sign-ins and sign-ups that fail because of setup (domain, social sign-in, bot protection), not wrong passwords.
+- **Resend:** a *Full access* API key (`re_...`, needed to read email status). Reports bounced and failed emails (grouped by subject) and send requests Resend rejected.
+- **OpenAI / Anthropic:** an API key each. DejaFixed checks the key works and has credit (it only lists models, so no tokens are used) and, with the project's GitHub repo connected, finds retired or soon-retired model names in the code with the official replacement. Runtime errors like rate limits reach DejaFixed through the other sources and match the library.
+- **Firebase:** paste the service account JSON (Project settings > Service accounts > Generate new private key) and give that account the *Logs Viewer* role in Google Cloud IAM. Reads errors from Cloud Functions, Firestore, Auth and Hosting logs.
+- **Cloudflare:** an API token with read access to Workers Observability, Pages, Zone, SSL and Certificates, Zone Settings; then the account ID and/or domain. Reports Worker errors, failed Pages builds, nameservers not switched, SSL "Flexible" (the usual "too many redirects" cause) and inactive certificates.
+
 Use the **Check now** buttons on a project page, or let Pro autopilot check once a day. Errors that match a known fix (yours or the built-in library) become an alert with a **Copy prompt to fix it** button. New errors are saved as open problems.
 
 ### Alert inbox (forward failure emails)
@@ -149,8 +156,18 @@ Each project can have its own address like `fix-a1b2c3d4@inbox.dejafixed.com`. F
 3. Set `INBOUND_EMAIL_DOMAIN`, `INBOUND_WEBHOOK_SECRET` and (Resend) `RESEND_INBOUND_SIGNING_SECRET`. Resend also needs `RESEND_API_KEY` to fetch the email body.
 Until `INBOUND_EMAIL_DOMAIN` is set, the inbox card says it is not switched on yet.
 
+### Slack and Discord
+On **Integrations > Team chat**:
+- **Alerts:** live errors with a known fix, fixes that keep failing and errors that keep coming back are posted to a channel (only new ones, each once).
+- **Slack saves fixes by itself:** when someone replies "fixed it" (or "that worked", ✅) in a thread that started with an error, DejaFixed saves the error and the fix to memory and confirms in the thread. Invite @DejaFixed to the channels it should listen to.
+- **Discord saves fixes with one action:** right-click (or long-press) the message that says what fixed it > Apps > **Save fix to DejaFixed**. (Watching every Discord message would need an always-on bot connection, which Autoscale can't keep.)
+
+Without any setup, people can paste a channel's webhook address (alerts only). For one-tap **Add to Slack / Add to Discord** and saving fixes, create the apps once:
+- **Slack:** at api.slack.com/apps, "Create New App" > "From a manifest", paste `docs/slack-app-manifest.yml` (replace YOUR-APP). Set `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET`. Turn on public distribution so other workspaces can connect.
+- **Discord:** at discord.com/developers/applications, create an application. Under OAuth2 add the redirect `https://YOUR-APP/oauth/discord/callback`; under General Information set the Interactions Endpoint URL to `https://YOUR-APP/webhooks/discord/interactions`. Set `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_PUBLIC_KEY`, then run `DISCORD_BOT_TOKEN=... npm run discord:register` once to create the command.
+
 ### Built-in fixes library
-About 110 common errors that vibe coders hit (Supabase row-level security, Stripe webhooks, CORS, env vars, Vercel builds, OpenAI limits, Git...) ship with the app, so a brand-new account already gets answers. Agents see library answers marked as "from the DejaFixed library"; when one works it is saved into the person's own memory. The library loads itself on every start (`src/library/fixes.ts`).
+About 130 common errors that vibe coders hit (Supabase row-level security, Stripe webhooks, CORS, env vars, Vercel builds, OpenAI limits, Git...) ship with the app, so a brand-new account already gets answers. Agents see library answers marked as "from the DejaFixed library"; when one works it is saved into the person's own memory. The library loads itself on every start (`src/library/fixes.ts`).
 
 ### Privacy, terms and account deletion
 `/privacy` and `/terms` are **drafts** with [bracketed] placeholders. Have them reviewed by a lawyer and fill in your company details before launch. **Account > Delete my account** cancels any subscription and deletes everything. Set `SUPABASE_SERVICE_ROLE_KEY` so deletion goes through Supabase's admin API (without it, the database user is deleted directly, which also works on Supabase).
