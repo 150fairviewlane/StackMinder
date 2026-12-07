@@ -4,7 +4,7 @@
 **Earlier:** December 7 (Clerk, Resend, OpenAI/Anthropic, Firebase, Cloudflare, Slack, Discord), December 6 (pre-launch fixes and first live sources; coding playbook), December 5 (Phase 1 and hardening).
 **Result:** Phase 1 is built and hardened, three Phase 2 features are built, StackMinder is a coding playbook as well as a bug memory, and the pre-launch gaps from the product audit are closed in code. **238 automated tests** pass against a real Postgres database (with pgvector), and **50 browser checks** pass in headless Chrome at iPad and phone sizes. Nothing has been pushed to GitHub or deployed yet.
 
-Where the code is: the attached `stackminder.zip` (also in the project files folder `stackminder/`). It includes the full git history (45 commits). Every judgment call is in `DECISIONS.md`.
+Where the code is: the attached `stackminder.zip` (also in the project files folder `stackminder/`). It includes the full git history (47 commits). Every judgment call is in `DECISIONS.md`.
 
 ## What's done and how it was tested
 
