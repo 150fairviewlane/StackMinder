@@ -4,7 +4,7 @@
 **Earlier:** December 7 (Clerk, Resend, OpenAI/Anthropic, Firebase, Cloudflare, Slack, Discord), December 6 (pre-launch fixes and first live sources; coding playbook), December 5 (Phase 1 and hardening).
 **Result:** Phase 1 is built and hardened, three Phase 2 features are built, StackMinder is a coding playbook as well as a bug memory, and the pre-launch gaps from the product audit are closed in code. **212 automated tests** pass against a real Postgres database (with pgvector), and **50 browser checks** pass in headless Chrome at iPad and phone sizes. Nothing has been pushed to GitHub or deployed yet.
 
-Where the code is: the attached `stackminder.zip` (also in the project files folder `stackminder/`). It includes the full git history (39 commits). Every judgment call is in `DECISIONS.md`.
+Where the code is: the attached `stackminder.zip` (also in the project files folder `stackminder/`). It includes the full git history (40 commits). Every judgment call is in `DECISIONS.md`.
 
 ## What's done and how it was tested
 
@@ -116,7 +116,7 @@ Everything now says **StackMinder**: the dashboard, sign-in page ("Never fix the
 
 Nothing breaks for anything made under the old name: tool keys that start with `dfx_` still work (new keys start with `smk_`), and rule files in GitHub repos that carry the old DejaFixed markers are updated in place, not duplicated. No database changes were needed. Tested: 212 tests (new ones for old keys, old markers and redacting both key styles) and 50 browser checks.
 
-**Still says DejaFixed:** the landing page and the marketing sheet made earlier in the project chat. Those are separate from this code and need their own update.
+The landing page demo and the pitch sheet (made earlier in the project chat) were renamed to StackMinder too.
 
 ## Needs a live check (could not be tested for real from here)
 
@@ -165,7 +165,6 @@ New from run 6:
 
 - Create the GitHub repo (suggested name: `150fairviewlane/stackminder`) and ask me to push.
 - Buy `stackminder.app`, set `APP_URL` to it, and use `in.stackminder.app` for the alert inbox (`INBOUND_EMAIL_DOMAIN`).
-- Ask for the landing page and marketing sheet to be updated to StackMinder.
 - Deploy (README steps 1 to 7) and run the live checks above.
 - Have a lawyer review `/privacy` and `/terms` and fill in the [bracketed] company details.
 - Pick an inbound email provider (Resend recommended), add the MX record for e.g. `inbox.stackminder.app`, and set `INBOUND_EMAIL_DOMAIN`, `INBOUND_WEBHOOK_SECRET`, `RESEND_INBOUND_SIGNING_SECRET`.
