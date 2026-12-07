@@ -126,7 +126,7 @@ try {
   check(await visible('Supabase logs') && await visible('Vercel builds') && await visible('Alert inbox'), 'project page offers live error sources and the alert inbox');
   check(await page.getByRole('button', { name: /Copy fix prompt|Copy prompt to fix it/ }).first().isVisible(), 'lessons have a copy-prompt button (fix card)');
   check(await visible('Clerk sign-ins') && await visible('Resend emails') && await visible('AI models and keys') && await visible('Firebase logs') && await visible('Cloudflare'), 'project page offers the newer sources');
-  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.waitForTimeout(400);
   check(await visible('Watch Clerk sign-ins') && await visible('Cloudflare account ID') && await visible('Firebase project ID'), 'project settings have the newer source fields');
   await page.keyboard.press('Escape');
