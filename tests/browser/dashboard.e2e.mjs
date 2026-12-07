@@ -116,6 +116,12 @@ try {
   check(await visible('Import history') && await visible('Copy context pack'), 'project page shows imports and context pack');
   check(await visible('Supabase logs') && await visible('Vercel builds') && await visible('Alert inbox'), 'project page offers live error sources and the alert inbox');
   check(await page.getByRole('button', { name: /Copy fix prompt|Copy prompt to fix it/ }).first().isVisible(), 'lessons have a copy-prompt button (fix card)');
+  check(await visible('Clerk sign-ins') && await visible('Resend emails') && await visible('AI models and keys') && await visible('Firebase logs') && await visible('Cloudflare'), 'project page offers the newer sources');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.waitForTimeout(400);
+  check(await visible('Watch Clerk sign-ins') && await visible('Cloudflare account ID') && await visible('Firebase project ID'), 'project settings have the newer source fields');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
 
   // Setup: tabs and the standing instruction; demo cannot create keys
   await go('#/setup');
@@ -173,6 +179,9 @@ try {
   }
   await go('#/integrations');
   check(await visible('Supabase') && await visible('Vercel') && await visible('Stripe (your own app') && await visible('Alert inbox (no setup)'), 'integrations lists the new sources');
+  check(await visible('Team chat') && await visible('Saving fixes:') && await page.locator('h3', { hasText: 'Discord' }).isVisible(), 'integrations has Slack and Discord');
+  check(await visible('Clerk (sign-in)') && await visible('Resend (email)') && await visible('Anthropic (Claude API)') && await page.locator('h3', { hasText: 'Firebase' }).isVisible() && await page.locator('h3', { hasText: 'Cloudflare' }).isVisible(), 'integrations lists Clerk, Resend, OpenAI/Anthropic, Firebase, Cloudflare');
+  await page.screenshot({ path: 'docs/screenshots/ipad-integrations-chat.png', fullPage: false });
   await go('#/account');
   check(await visible('Delete my account') && await visible('Privacy policy'), 'account page has delete account and legal links');
   await page.goto(`${base}/privacy`);

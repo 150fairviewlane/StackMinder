@@ -33,7 +33,7 @@ export async function deliverChatAlerts(db: Db, userId: string, fetchImpl: typeo
   ).rows;
   let sent = 0;
   for (const a of alerts) {
-    const link = `${config.appUrl}/#alerts`;
+    const link = `${config.appUrl}/#/`;
     const where = a.project_name ? ` (${a.project_name})` : '';
     for (const c of conns) {
       if (new Date(a.created_at) < new Date(c.created_at)) continue;

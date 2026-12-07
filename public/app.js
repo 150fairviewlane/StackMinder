@@ -259,7 +259,7 @@ async function renderHome() {
         ? h('div.grid', projects.map((p) => h('a.card', { href: `#/project/${p.id}`, style: 'text-decoration:none;color:inherit' },
             h('h3', p.name), p.description ? h('p.small.muted', p.description) : null,
             h('p.small', `${p.lesson_count} lesson${p.lesson_count === 1 ? '' : 's'}`),
-            h('div.tags', p.team_name ? h('span.pill', `Team: ${p.team_name}`) : null, p.github_repo ? h('span.pill.gray', 'GitHub') : null, p.lovable_project_id ? h('span.pill.gray', 'Lovable') : null, p.sentry_project ? h('span.pill.gray', 'Sentry') : null, p.supabase_project_ref ? h('span.pill.gray', 'Supabase') : null, p.vercel_project ? h('span.pill.gray', 'Vercel') : null, p.stripe_watch ? h('span.pill.gray', 'Stripe') : null, p.inbox_address ? h('span.pill.gray', 'Inbox') : null))))
+            h('div.tags', p.team_name ? h('span.pill', `Team: ${p.team_name}`) : null, p.github_repo ? h('span.pill.gray', 'GitHub') : null, p.lovable_project_id ? h('span.pill.gray', 'Lovable') : null, p.sentry_project ? h('span.pill.gray', 'Sentry') : null, p.supabase_project_ref ? h('span.pill.gray', 'Supabase') : null, p.vercel_project ? h('span.pill.gray', 'Vercel') : null, p.stripe_watch ? h('span.pill.gray', 'Stripe') : null, p.watch_settings?.clerk ? h('span.pill.gray', 'Clerk') : null, p.watch_settings?.resend ? h('span.pill.gray', 'Resend') : null, p.watch_settings?.ai_models ? h('span.pill.gray', 'AI models') : null, p.watch_settings?.firebase_project ? h('span.pill.gray', 'Firebase') : null, (p.watch_settings?.cloudflare_zone || p.watch_settings?.cloudflare_account) ? h('span.pill.gray', 'Cloudflare') : null, p.inbox_address ? h('span.pill.gray', 'Inbox') : null))))
         : h('div.empty', 'No projects yet. They appear when an AI tool saves its first lesson, or you can add one.')),
     renderCheckRate(tools),
   );
@@ -530,6 +530,7 @@ async function renderProject(id) {
   const [{ lessons }, { rules }, { runs }] = await Promise.all([api(`/lessons?project=${id}`), api(`/rules?project=${id}`), api('/imports')]);
   const reload = () => renderProject(id);
   const connected = new Set(me.integrations);
+  const w = p.watch_settings || {};
 
   const importBtn = (source, label, ready, why) =>
     h('button.btn', { disabled: !ready, title: ready ? '' : why, onclick: async (e) => {
@@ -553,7 +554,12 @@ async function renderProject(id) {
           importBtn('supabase', 'Supabase logs', connected.has('supabase') && p.supabase_project_ref, 'Connect Supabase and add the project ref in Settings'),
           importBtn('vercel', 'Vercel builds', connected.has('vercel') && p.vercel_project, 'Connect Vercel and add the Vercel project in Settings'),
           importBtn('stripe', 'Stripe', connected.has('stripe') && p.stripe_watch, 'Connect Stripe and turn on "Watch Stripe" in Settings'),
-          importBtn('github_actions', 'GitHub Actions', connected.has('github') && p.github_repo, 'Connect GitHub and add the repository in Settings')),
+          importBtn('github_actions', 'GitHub Actions', connected.has('github') && p.github_repo, 'Connect GitHub and add the repository in Settings'),
+          importBtn('clerk', 'Clerk sign-ins', connected.has('clerk') && w.clerk, 'Connect Clerk and turn on "Watch Clerk sign-ins" in Settings'),
+          importBtn('resend', 'Resend emails', connected.has('resend') && w.resend, 'Connect Resend and turn on "Watch Resend emails" in Settings'),
+          importBtn('ai_models', 'AI models and keys', (connected.has('openai') || connected.has('anthropic') || (connected.has('github') && p.github_repo)) && w.ai_models, 'Connect OpenAI or Anthropic (or GitHub) and turn on "Check AI models and keys" in Settings'),
+          importBtn('firebase', 'Firebase logs', connected.has('firebase') && w.firebase_project, 'Connect Firebase and add the Firebase project ID in Settings'),
+          importBtn('cloudflare', 'Cloudflare', connected.has('cloudflare') && (w.cloudflare_account || w.cloudflare_zone), 'Connect Cloudflare and add your account ID or domain in Settings')),
         runs.filter((r) => r.project_name === p.name).slice(0, 3).map((r) => h('p.tiny.muted', `${r.source}: ${r.status}, ${r.lessons_created} new lesson${r.lessons_created === 1 ? '' : 's'} (${ago(r.started_at)})${r.error ? ' - ' + r.error : ''}`))),
       h('div.card.soft', h('h3', 'Push lessons into the project'), h('p.small', 'Write these lessons into replit.md or AGENTS.md through a GitHub pull request you approve. Agents read those files on every task.'),
         h('div.row',
@@ -584,6 +590,19 @@ function editProject(p, onChange) {
   };
   const stripeWatch = h('input', { type: 'checkbox', checked: Boolean(p.stripe_watch) });
   const actionsWatch = h('input', { type: 'checkbox', checked: Boolean(p.actions_watch) });
+  const ws = p.watch_settings || {};
+  const wChecks = {
+    clerk: h('input', { type: 'checkbox', checked: Boolean(ws.clerk) }),
+    resend: h('input', { type: 'checkbox', checked: Boolean(ws.resend) }),
+    ai_models: h('input', { type: 'checkbox', checked: Boolean(ws.ai_models) }),
+  };
+  const wText = {
+    firebase_project: h('input', { type: 'text', value: ws.firebase_project || '', placeholder: 'e.g. my-app-1a2b3' }),
+    cloudflare_account: h('input', { type: 'text', value: ws.cloudflare_account || '', placeholder: '32-character account ID' }),
+    cloudflare_zone: h('input', { type: 'text', value: ws.cloudflare_zone || '', placeholder: 'myapp.com' }),
+    cloudflare_pages: h('input', { type: 'text', value: ws.cloudflare_pages || '', placeholder: 'Pages project (optional)' }),
+    cloudflare_worker: h('input', { type: 'text', value: ws.cloudflare_worker || '', placeholder: 'Worker name (optional)' }),
+  };
   const teams = (me.teams || []);
   const share = h('select', h('option', { value: '' }, 'Only me (private)'), teams.map((t) => h('option', { value: t.id, selected: p.team_id === t.id }, `Shared with ${t.name}`)));
   if (p.team_id && !teams.some((t) => t.id === p.team_id)) share.append(h('option', { value: p.team_id, selected: true }, `Shared with ${p.team_name || 'a team'}`));
@@ -593,9 +612,17 @@ function editProject(p, onChange) {
     h('label', 'Supabase project ref', f.supabase_project_ref),
     h('div.row', h('label', { style: 'flex:1' }, 'Vercel project', f.vercel_project), h('label', { style: 'flex:1' }, 'Vercel team', f.vercel_team)),
     h('label.check', stripeWatch, 'Watch Stripe for this project (the Stripe account connected on Integrations)'),
-    h('label.check', actionsWatch, 'Check GitHub Actions failures every night (Pro autopilot)')), (close) => [
+    h('label.check', actionsWatch, 'Check GitHub Actions failures every night (Pro autopilot)'),
+    h('label.check', wChecks.clerk, 'Watch Clerk sign-ins (the Clerk app connected on Integrations)'),
+    h('label.check', wChecks.resend, 'Watch Resend emails (the Resend account connected on Integrations)'),
+    h('label.check', wChecks.ai_models, 'Check AI models and keys (OpenAI / Anthropic, and model names in this project\'s GitHub code)'),
+    h('label', 'Firebase project ID', wText.firebase_project),
+    h('div.row', h('label', { style: 'flex:1' }, 'Cloudflare account ID', wText.cloudflare_account), h('label', { style: 'flex:1' }, 'Domain on Cloudflare', wText.cloudflare_zone)),
+    h('div.row', h('label', { style: 'flex:1' }, 'Cloudflare Pages project', wText.cloudflare_pages), h('label', { style: 'flex:1' }, 'Cloudflare Worker', wText.cloudflare_worker))), (close) => [
     h('button.btn.primary', { onclick: async () => {
-      const body = { stripe_watch: stripeWatch.checked, actions_watch: actionsWatch.checked };
+      const body = { stripe_watch: stripeWatch.checked, actions_watch: actionsWatch.checked, watch_settings: {} };
+      for (const [k, el] of Object.entries(wChecks)) body.watch_settings[k] = el.checked;
+      for (const [k, el] of Object.entries(wText)) body.watch_settings[k] = el.value.trim() || null;
       for (const [k, el] of Object.entries(f)) body[k] = el.value.trim() || (k === 'name' ? p.name : null);
       if (teams.length || p.team_id) body.team_id = share.value || null;
       try { await api(`/projects/${p.id}`, { method: 'PATCH', body }); close(); toast('Saved'); onChange(); } catch (err) { showError(err); }
@@ -884,20 +911,79 @@ const INTEGRATIONS = [
     how: ['In Vercel, open Account Settings, then Tokens, and create a token named DejaFixed (scope: your team, if you use one).', 'Paste it below, then add the Vercel project name (and team id if it is a team project) in each project\'s Settings.'] },
   { id: 'stripe', name: 'Stripe (your own app\'s account)', what: 'Spots webhooks Stripe could not deliver, endpoints Stripe switched off, and payments that failed because of the code (not customers\' cards). Customer details are never stored.',
     how: ['In the Stripe dashboard, open Developers, then API keys, then "Create restricted key".', 'Name it DejaFixed. Set Events: Read and Webhook Endpoints: Read. Leave everything else at None.', 'Paste the key (starts with rk_) below, then turn on "Watch Stripe" in the project that uses this Stripe account.'] },
+  { id: 'clerk', name: 'Clerk (sign-in)', what: 'Spots sign-ins and sign-ups that fail because of your app\'s setup (wrong domain, social sign-in, bot protection blocking real people). Wrong passwords and typos are ignored.',
+    how: ['In Clerk, open your application, then Configure, then API keys.', 'Copy the Secret key (starts with sk_live_ for your live app, or sk_test_).', 'Paste it below, then turn on "Watch Clerk sign-ins" in the project\'s Settings.'] },
+  { id: 'resend', name: 'Resend (email)', what: 'Spots emails that bounce or fail (like password resets that never arrive) and send requests Resend rejected (unverified domain, limits).',
+    how: ['In Resend, open API Keys, then Create API key.', 'Name it DejaFixed and choose "Full access" (needed to read email status; DejaFixed never sends email with it).', 'Paste it below (starts with re_), then turn on "Watch Resend emails" in the project\'s Settings.'] },
+  { id: 'openai', name: 'OpenAI', what: 'Checks the key still works and has credit, and which models it can use. With the project\'s GitHub repo, also finds retired or soon-retired model names in your code. Uses no tokens.',
+    how: ['At platform.openai.com, open API keys, then Create new secret key.', 'Name it DejaFixed. "Read only" permissions are enough.', 'Paste it below (starts with sk-), then turn on "Check AI models and keys" in the project\'s Settings.'] },
+  { id: 'anthropic', name: 'Anthropic (Claude API)', what: 'Same check for Claude: key works, account has credit, and no retired Claude models in your code. Uses no tokens.',
+    how: ['At platform.claude.com, open Settings, then API keys, then Create key.', 'Name it DejaFixed.', 'Paste it below (starts with sk-ant-), then turn on "Check AI models and keys" in the project\'s Settings.'] },
+  { id: 'firebase', name: 'Firebase', multiline: true, what: 'Reads errors from Cloud Functions, Firestore, Auth and Hosting logs (last 24 hours each time) and matches them to fixes you already know.',
+    how: ['In the Firebase console, open Project settings, then Service accounts, then "Generate new private key". A file downloads.', 'In Google Cloud IAM (console.cloud.google.com/iam-admin), give that service account the "Logs Viewer" role.', 'Open the file, copy everything, and paste it below. The project ID fills in by itself.'] },
+  { id: 'cloudflare', name: 'Cloudflare', what: 'Spots Worker errors, failed Pages builds, and domain problems: nameservers not switched, SSL set to Flexible (the usual cause of "too many redirects"), certificates not active.',
+    how: ['In Cloudflare, open My Profile, then API Tokens, then Create Token, then "Create Custom Token".', 'Permissions (all Read): Account > Workers Observability, Account > Cloudflare Pages, Zone > Zone, Zone > SSL and Certificates, Zone > Zone Settings.', 'Paste the token below, then add your account ID and domain in the project\'s Settings.'] },
 ];
+
+function chatCard(provider, chat, projects) {
+  const name = provider === 'slack' ? 'Slack' : 'Discord';
+  const c = chat.connections.find((x) => x.provider === provider);
+  const oneTap = chat.one_tap[provider];
+  const hookInput = h('input', { type: 'url', placeholder: provider === 'slack' ? 'https://hooks.slack.com/services/...' : 'https://discord.com/api/webhooks/...', autocomplete: 'off' });
+  const projectSel = h('select', h('option', { value: '' }, 'No project (all projects)'), projects.map((p) => h('option', { value: p.id, selected: c?.project_id === p.id }, p.name)));
+  const saves = provider === 'slack'
+    ? 'When someone replies "fixed it" (or "that worked", ✅) in a thread that started with an error, DejaFixed saves the fix and says so in the thread. Invite @DejaFixed to the channels it should listen to.'
+    : 'Right-click (or long-press) a message that says what fixed it, then Apps > "Save fix to DejaFixed". Use it on a reply to the error message.';
+  const connectOneTap = async () => {
+    try { const r = await api(`/chat/${provider}/connect`, { method: 'POST', body: { project_id: projectSel.value || null } }); location.href = r.url; } catch (err) { showError(err); }
+  };
+  return h('div.card.stack',
+    h('div.spread', h('h3', name), c ? h('span.pill.ok', `Connected${c.channel_name ? ` · ${c.channel_name}` : ''}`) : h('span.pill.gray', 'Not connected')),
+    h('p.small', `Posts live errors that have a known fix, fixes that keep failing and errors that keep coming back to a ${name} channel.`),
+    h('p.small', h('b', 'Saving fixes: '), saves),
+    c
+      ? h('div.stack',
+          c.workspace_name ? h('p.tiny.muted', `${name}: ${c.workspace_name} · connected ${fmtDate(c.connected_at)}`) : null,
+          !c.can_save_fixes ? h('p.tiny.muted', `Alerts only (connected with a webhook address). ${oneTap ? `Use "Add to ${name}" to also save fixes from chat.` : ''}`) : null,
+          h('label', 'Fixes saved from chat go to', projectSel),
+          h('label.check', h('input', { type: 'checkbox', checked: c.send_alerts, onchange: async (e) => { await api(`/chat/${provider}`, { method: 'PATCH', body: { send_alerts: e.target.checked } }); toast('Saved'); } }), 'Post alerts'),
+          c.can_save_fixes ? h('label.check', h('input', { type: 'checkbox', checked: c.save_fixes, onchange: async (e) => { await api(`/chat/${provider}`, { method: 'PATCH', body: { save_fixes: e.target.checked } }); toast('Saved'); } }), 'Save fixes from chat') : null,
+          h('div.row',
+            h('button.btn', { onclick: async () => { try { await api(`/chat/${provider}`, { method: 'PATCH', body: { project_id: projectSel.value || null } }); toast('Saved'); } catch (err) { showError(err); } } }, 'Save project'),
+            h('button.btn', { onclick: async () => { try { await api(`/chat/${provider}/test`, { method: 'POST' }); toast(`Test message sent to ${name}`); } catch (err) { showError(err); } } }, 'Send a test'),
+            h('button.btn.danger', { onclick: async () => { await api(`/chat/${provider}`, { method: 'DELETE' }); route(); } }, 'Disconnect')))
+      : h('div.stack',
+          h('label', 'Fixes saved from chat go to', projectSel),
+          oneTap ? h('div.row', h('button.btn.primary', { onclick: connectOneTap }, `Add to ${name}`), h('span.tiny.muted', 'Pick a channel on the next screen. That is it.')) : null,
+          h('details', { open: !oneTap }, h('summary', { style: 'cursor:pointer;min-height:var(--tap);display:flex;align-items:center' }, oneTap ? 'Or paste a webhook address (alerts only)' : 'Connect with a webhook address (alerts only)'),
+            h('ol.steps', (provider === 'slack'
+              ? ['In Slack, open the channel, click its name, then Integrations, then "Add an App", and add "Incoming Webhooks" (or use your own Slack app).', 'Choose the channel and copy the Webhook URL.', 'Paste it here.']
+              : ['In Discord, open the channel settings (gear icon), then Integrations, then Webhooks, then New Webhook.', 'Click "Copy Webhook URL".', 'Paste it here.']).map((x) => h('li.small', x))),
+            h('div.row', h('div', { style: 'flex:1 1 240px' }, hookInput), h('button.btn.primary', { onclick: async () => {
+              try { await api(`/chat/${provider}`, { method: 'PUT', body: { webhook_url: hookInput.value, project_id: projectSel.value || null } }); toast(`${name} connected`); route(); } catch (err) { showError(err); }
+            } }, 'Connect')))));
+}
 
 async function renderIntegrations() {
   const connected = new Set(me.integrations);
-  if (location.hash.includes('lovable=connected')) toast('Lovable connected');
-  if (location.hash.includes('lovable=failed')) toast('Lovable sign-in did not finish. Please try again.');
+  for (const [k, label] of [['lovable', 'Lovable'], ['slack', 'Slack'], ['discord', 'Discord']]) {
+    if (location.hash.includes(`${k}=connected`)) toast(`${label} connected`);
+    if (location.hash.includes(`${k}=failed`)) toast(`${label} sign-in did not finish. Please try again.`);
+  }
+  const [chat, { projects }] = await Promise.all([api('/chat'), api('/projects')]);
   show($app, 
     h('h1', 'Integrations'),
     h('p.lead', 'Let DejaFixed read your history and live errors, so memory fills itself and repeat bugs get caught.'),
+    h('h2', 'Team chat'),
+    h('div.grid', chatCard('slack', chat, projects), chatCard('discord', chat, projects)),
+    h('h2', 'Services'),
     h('div.card.soft.stack', h('h3', 'Alert inbox (no setup)'),
       h('p.small', 'Every project has its own email address. Forward any failure email to it (from Netlify, Render, Railway, Firebase, an uptime monitor, anything), or set up an automatic forwarding rule in your email. DejaFixed reads the error and tells you if you have fixed it before.'),
       h('p.small', 'Open a project to get its address.')),
     ...INTEGRATIONS.map((i) => {
-      const input = h('input', { type: 'password', placeholder: 'Paste token', autocomplete: 'off' });
+      const input = i.multiline
+        ? h('textarea', { rows: 4, placeholder: 'Paste the whole file here', autocomplete: 'off', spellcheck: false })
+        : h('input', { type: 'password', placeholder: 'Paste token', autocomplete: 'off' });
       return h('div.card',
         h('div.spread', h('h3', i.name), connected.has(i.id) ? h('span.pill.ok', 'Connected') : h('span.pill.gray', 'Not connected')),
         h('p.small', i.what),
@@ -908,7 +994,11 @@ async function renderIntegrations() {
           connected.has(i.id) ? h('button.btn.danger', { onclick: async () => { await api(`/integrations/${i.id}`, { method: 'DELETE' }); route(); } }, 'Disconnect') : null) :
         h('div.row', h('div', { style: 'flex:1 1 240px' }, input),
           h('button.btn.primary', { onclick: async () => {
-            try { await api(`/integrations/${i.id}`, { method: 'PUT', body: { token: input.value } }); toast(`${i.name} connected`); route(); } catch (err) { showError(err); }
+            try {
+              const r = await api(`/integrations/${i.id}`, { method: 'PUT', body: { token: input.value } });
+              toast(r.firebase_project ? `Firebase connected (project ${r.firebase_project}). Add it in a project's Settings.` : `${i.name} connected`);
+              route();
+            } catch (err) { showError(err); }
           } }, connected.has(i.id) ? 'Replace token' : 'Connect'),
           connected.has(i.id) ? h('button.btn.danger', { onclick: async () => { await api(`/integrations/${i.id}`, { method: 'DELETE' }); route(); } }, 'Disconnect') : null));
     }),
