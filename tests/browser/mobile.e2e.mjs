@@ -80,7 +80,7 @@ try {
   // Public pages first (signed out).
   const publicPages = [['sign-in', '/'], ['gallery', '/p'], ['playbook-page', '/p/starter-essentials'], ['not-found', '/p/not-a-real-playbook'], ['health-check', '/check'], ['privacy', '/privacy']];
   // Then the dashboard, inside the demo account.
-  const appPages = [['overview', '#/'], ['memories', '#/memories'], ['playbook', '#/playbook'], ['setup', '#/setup'], ['integrations', '#/integrations'], ['team', '#/team'], ['account', '#/account'], ['project', 'PROJECT']];
+  const appPages = [['overview', '#/'], ['memories', '#/memories'], ['playbook', '#/playbook'], ['setup', '#/setup'], ['integrations', '#/integrations'], ['team', '#/team'], ['account', '#/account'], ['extension', '#/extension'], ['welcome', '#/welcome'], ['project', 'PROJECT']];
 
   for (const [size, w, hgt] of SIZES) {
     await page.setViewportSize({ width: w, height: hgt });
