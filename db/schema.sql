@@ -1066,3 +1066,22 @@ alter table public.product_events enable row level security;
 
 insert into public.schema_version (id, version) values (1, 8)
   on conflict (id) do update set version = excluded.version, applied_at = now();
+
+-- Run 11: Chrome extension, setup wizard with sample data.
+-- Browser extension keys do not use up a plan's "connected tools".
+alter table public.api_keys add column if not exists kind text not null default 'tool';
+alter table public.api_keys drop constraint if exists api_keys_kind_check;
+alter table public.api_keys add constraint api_keys_kind_check check (kind in ('tool', 'extension'));
+-- The setup wizard's sample project (one tap to remove; left out of stats and the digest).
+alter table public.projects add column if not exists is_sample boolean not null default false;
+-- Lessons the Chrome extension saved from a Lovable, Bolt or Replit preview.
+alter table public.lessons drop constraint if exists lessons_source_check;
+alter table public.lessons add constraint lessons_source_check
+  check (source in ('manual', 'mcp', 'github', 'replit_memory', 'replit_md', 'lovable', 'sentry', 'demo',
+                    'supabase', 'vercel', 'stripe', 'github_actions', 'email', 'library',
+                    'clerk', 'resend', 'ai_models', 'firebase', 'cloudflare', 'slack', 'discord',
+                    'netlify', 'render', 'railway', 'posthog', 'betterstack', 'uptimerobot', 'crisp', 'intercom', 'tally',
+                    'browser', 'sample'));
+
+insert into public.schema_version (id, version) values (1, 9)
+  on conflict (id) do update set version = excluded.version, applied_at = now();

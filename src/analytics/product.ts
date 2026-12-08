@@ -15,7 +15,7 @@
 import type { Db } from '../db.js';
 import { DEMO_USER_ID } from '../api/auth.js';
 
-const TOOLS = ['replit', 'lovable', 'claude', 'chatgpt', 'cursor', 'claude-code', 'codex', 'grok', 'other'] as const;
+const TOOLS = ['replit', 'lovable', 'bolt', 'claude', 'chatgpt', 'cursor', 'claude-code', 'codex', 'grok', 'other'] as const;
 
 /** Allowed events and, for each, the allowed values of its one property. */
 export const EVENTS: Record<string, { prop?: string; values?: readonly string[] }> = {
@@ -29,6 +29,14 @@ export const EVENTS: Record<string, { prop?: string; values?: readonly string[] 
   saves_card_made: {},
   playbook_published: {},
   playbook_copied: {},
+  extension_connected: {},
+  extension_saved: { prop: 'platform', values: ['lovable', 'bolt', 'replit', 'other'] },
+  extension_auto_saved: { prop: 'platform', values: ['lovable', 'bolt', 'replit', 'other'] },
+  wizard_started: {},
+  wizard_sample_run: {},
+  wizard_finished: {},
+  wizard_skipped: {},
+  digest_test_sent: {},
 };
 
 export function adminEmails(): string[] {

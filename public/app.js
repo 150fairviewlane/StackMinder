@@ -274,6 +274,8 @@ const routes = {
   playbook: renderPlaybook,
   rules: renderPlaybook,
   setup: renderSetup,
+  extension: renderExtension,
+  welcome: renderWizard,
   integrations: renderIntegrations,
   team: renderTeam,
   join: renderJoin,
@@ -1074,6 +1076,78 @@ function connectionStatus(keyId, toolName) {
   return el;
 }
 
+// ---------------------------------------------------------------------------
+// Chrome extension (Lovable, Bolt and Replit previews)
+// ---------------------------------------------------------------------------
+
+/** Talk to the extension's connect.js on this page. Resolves null if it is not installed. */
+function askExtension(action, extra = {}) {
+  return new Promise((resolve) => {
+    if (!document.documentElement.dataset.stackminderExtension) return resolve(null);
+    const id = Math.random().toString(36).slice(2);
+    const onMsg = (e) => {
+      if (e.source !== window || e.data?.type !== 'stackminder:extension-reply' || e.data.id !== id) return;
+      window.removeEventListener('message', onMsg);
+      resolve(e.data);
+    };
+    window.addEventListener('message', onMsg);
+    window.postMessage({ type: 'stackminder:extension', action, id, ...extra }, location.origin);
+    setTimeout(() => { window.removeEventListener('message', onMsg); resolve(null); }, 4000);
+  });
+}
+
+async function renderExtension() {
+  const st = await api('/extension');
+  const installed = document.documentElement.dataset.stackminderExtension;
+  const hello = installed ? await askExtension('hello') : null;
+  const status = h('div');
+  const connect = async (btn) => {
+    btn.disabled = true;
+    try {
+      const { key } = await api('/extension/connect', { method: 'POST' });
+      const r = await askExtension('connect', { key });
+      if (!r?.ok) throw new Error(r?.error || 'The extension did not answer. Reload this page and try again.');
+      toast('This browser is connected');
+      renderExtension();
+    } catch (err) {
+      showError(err);
+      btn.disabled = false;
+    }
+  };
+  const isPhone = /iPad|iPhone|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  show($app,
+    h('h1', 'Chrome extension'),
+    h('p.lead', 'Catches errors in your Lovable, Bolt and Replit previews. If you fixed the same error before, it shows the fix right in the editor. When the AI fixes something new, it saves the fix for you.'),
+    h('section.card.brand.stack',
+      h('h3', 'How it works'),
+      h('ol.steps',
+        h('li', 'You build in Lovable, Bolt or Replit as usual. The extension watches the preview for errors.'),
+        h('li', 'Seen it before? A card shows the fix, with one tap to put it in the AI chat.'),
+        h('li', 'New error? Ask the AI to fix it. When the error stays gone, StackMinder saves what fixed it. If it is not sure, it asks you first.')),
+      h('p.tiny.muted', 'Only the error, your last request to the AI and its reply are sent, and secrets are removed before anything is saved. Your code is never read.')),
+    isPhone ? h('div.card.soft', h('b', 'Needs Chrome on a computer'), h('p.small', 'Chrome extensions do not run on iPad or phones. Open this page in Chrome on a Mac or PC to set it up. Everything it saves shows up here on your iPad.')) : null,
+    h('section.card.stack',
+      h('h3', '1. Install the extension'),
+      installed
+        ? h('p.small', h('span.pill.ok', 'Installed'), ` Version ${installed}.`)
+        : st.store_url
+          ? h('div', h('a.btn.primary', { href: st.store_url, target: '_blank', rel: 'noopener' }, 'Add to Chrome'), h('p.tiny.muted', 'Then come back and reload this page.'))
+          : h('div.stack', h('p.small', 'Coming soon to the Chrome Web Store. Until then, install it by hand:'),
+            h('ol.steps', h('li', 'Download the extension folder (extension/ in the StackMinder code) and unzip it.'), h('li', 'Open chrome://extensions and turn on Developer mode.'), h('li', 'Tap "Load unpacked" and pick the folder. Then reload this page.')))),
+    h('section.card.stack',
+      h('h3', '2. Connect this browser'),
+      st.connected && hello?.connected
+        ? h('div.stack', h('p.small', h('span.pill.ok', 'Connected'), st.last_used_at ? ` Last used ${ago(st.last_used_at)}.` : ' Waiting for its first error check.'),
+          h('div.row', h('button.btn.small', { onclick: async (e) => { if (!confirm('Disconnect the extension?')) return; await api('/extension', { method: 'DELETE' }); renderExtension(); } }, 'Disconnect')))
+        : h('div.stack', h('p.small', installed ? 'One tap. The extension gets its own access, which does not use up one of your connected tools.' : 'Install the extension first, then reload this page.'),
+          h('div', h('button.btn.primary', { disabled: !installed, onclick: (e) => connect(e.currentTarget) }, 'Connect this browser')))),
+    h('section.card.stack',
+      h('h3', 'What it saved'),
+      h('p.small', st.fixes_saved ? `${st.fixes_saved} fix${st.fixes_saved === 1 ? '' : 'es'} saved from previews. ` : 'Nothing yet. ', h('a', { href: '#/memories' }, 'See your lessons'), '.')),
+    status,
+  );
+}
+
 async function renderSetup() {
   const [setup, { keys }] = await Promise.all([api('/setup'), api('/keys')]);
   const wanted = new URLSearchParams(location.hash.split('?')[1] || '').get('tool') || localStorage.getItem('sm-tool');
@@ -1126,6 +1200,9 @@ async function renderSetup() {
     h('p.lead', 'Connect each AI tool once. Most tools need just the address below and one tap on Allow.'),
     h('div.card.soft', h('b', 'Your StackMinder address'), h('div.code', setup.mcp_url)),
     tabs, panel,
+    h('a.card.soft.spread', { href: '#/extension', style: 'text-decoration:none;color:inherit' },
+      h('div', h('b', 'Building in Lovable, Bolt or Replit?'), h('p.small', 'Add the Chrome extension too: it catches errors in the preview, shows fixes you made before and saves new ones on its own.')),
+      h('span.btn.small', 'Get it')),
     h('section.stack', h('h2', 'Connected keys'),
       keys.length
         ? keys.map((k) => h('div.lesson', h('div.spread', h('div', h('b', k.label), h('p.tiny.muted', `${k.one_tap ? 'signed in with one tap' : `${k.key_prefix}...`} · connected ${fmtDate(k.created_at)} · last used ${ago(k.last_used_at)}`)),

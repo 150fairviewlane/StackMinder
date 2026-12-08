@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>StackMinder</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header><span class="logo">SM</span><b>StackMinder</b></header>
+  <section id="status" class="card"></section>
+  <section class="card">
+    <label class="check"><input type="checkbox" id="autoSave"> Save fixes automatically</label>
+    <p class="muted">When an error in the preview goes away after the AI's change, StackMinder saves what fixed it. If it is not sure, it asks first.</p>
+    <div class="row" id="platforms"></div>
+  </section>
+  <section class="card">
+    <b>Recent</b>
+    <ul id="recent"></ul>
+  </section>
+  <details>
+    <summary>Your own StackMinder server</summary>
+    <div class="row"><input id="appUrl" type="url" placeholder="https://stackminder.app"><button id="saveUrl">Save</button></div>
+  </details>
+  <script src="popup.js"></script>
+</body>
+</html>

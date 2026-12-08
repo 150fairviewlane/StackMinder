@@ -49,7 +49,7 @@ export async function checkRates(tx: Tx, now = new Date()): Promise<ToolCheckRat
     )
   ).rows as { tool: string; mcp_tool: string; result_count: number; created_at: Date }[];
 
-  const keys = (await tx.query(`select label from api_keys where revoked_at is null`)).rows as { label: string }[];
+  const keys = (await tx.query(`select label from api_keys where revoked_at is null and kind = 'tool'`)).rows as { label: string }[];
   const health = new Map(
     (await tx.query(`select tool, fix_step, instruction_level from tool_health`)).rows.map((r) => [r.tool, r]),
   );

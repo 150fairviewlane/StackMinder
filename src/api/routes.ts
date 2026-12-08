@@ -8,6 +8,7 @@ import { acceptInvite, createTeam, deleteTeam, getTeam, inviteMember, listTeams,
 import { sendTeamInvite } from '../teams/email.js';
 import type { Client } from '@modelcontextprotocol/client';
 import { createApiKey } from '../auth/apiKeys.js';
+import { connectExtension, disconnectExtension, extensionStatus } from '../extension/browser.js';
 import { connectLovable, startLovableOAuth } from '../integrations/lovable.js';
 import { fetchLovableHistory, pushLovableKnowledge, readLovableKnowledge } from '../importers/lovable.js';
 import { dedupe, defaultDrafter, githubSnapshot, LOVABLE_KNOWLEDGE, textSnapshot, type Drafter, type DraftRule } from '../playbook/draft.js';
@@ -158,9 +159,9 @@ export function apiRouter(deps: ApiDeps): Router {
       const profile = (await tx.query('select email, display_name, plan, digest_opt_in, timezone from profiles where id = $1', [userId])).rows[0];
       const counts = (
         await tx.query(`select
-            (select count(*) from projects where not archived and user_id = $1)::int as projects,
+            (select count(*) from projects where not archived and not is_sample and user_id = $1)::int as projects,
             (select count(*) from lessons where status <> 'archived' and user_id = $1)::int as memories,
-            (select count(*) from api_keys where revoked_at is null)::int as tools`, [userId])
+            (select count(*) from api_keys where revoked_at is null and kind = 'tool')::int as tools`, [userId])
       ).rows[0];
       const plan = await effectivePlan(tx, userId);
       return {
@@ -501,8 +502,8 @@ export function apiRouter(deps: ApiDeps): Router {
     const f = (
       await tx.query(`select
         exists (select 1 from projects where not archived) as project,
-        exists (select 1 from api_keys where revoked_at is null) as key,
-        exists (select 1 from api_keys where last_used_at is not null) as connected,
+        exists (select 1 from api_keys where revoked_at is null and kind = 'tool') as key,
+        exists (select 1 from api_keys where last_used_at is not null and kind = 'tool') as connected,
         exists (select 1 from check_events where mcp_tool in ('get_project_context', 'find_similar_error')) as instruction,
         exists (select 1 from lessons) as lesson,
         exists (select 1 from import_runs) as imported,
@@ -528,7 +529,7 @@ export function apiRouter(deps: ApiDeps): Router {
 
   // --- Access keys for AI tools -------------------------------------------
   r.get('/keys', asUser(db, async (_req, _res, tx) => ({
-    keys: (await tx.query(`select id, label, key_prefix, created_at, last_used_at, oauth_client_id is not null as one_tap from api_keys where revoked_at is null order by created_at`)).rows,
+    keys: (await tx.query(`select id, label, key_prefix, created_at, last_used_at, oauth_client_id is not null as one_tap from api_keys where revoked_at is null and kind = 'tool' order by created_at`)).rows,
   })));
   r.post('/keys', asUser(db, async (req, _res, tx, userId) => {
     const b = z.object({ label: z.string().trim().min(1).max(60) }).parse(req.body);
@@ -540,6 +541,15 @@ export function apiRouter(deps: ApiDeps): Router {
     if (!r2.rowCount) throw new HttpError(404, 'Key not found.');
     return { ok: true };
   }));
+
+  // --- Chrome extension ----------------------------------------------------
+  r.get('/extension', asUser(db, async (_req, _res, tx) => ({ ...(await extensionStatus(tx)), store_url: process.env.EXTENSION_STORE_URL?.trim() || null }))); 
+  r.post('/extension/connect', asUser(db, async (_req, _res, tx, userId) => {
+    const out = await connectExtension(tx, userId);
+    trackEvent(db, userId, 'extension_connected').catch(() => {});
+    return { key: out.key, app_url: config.appUrl };
+  }));
+  r.delete('/extension', asUser(db, async (_req, _res, tx) => ({ revoked: await disconnectExtension(tx) })));
 
   // --- One-tap sign-in (approval page) -------------------------------------
   const oauthCall = (fn: (req: Request, userId: string) => Promise<unknown>) => async (req: Request, res: Response, next: NextFunction) => {

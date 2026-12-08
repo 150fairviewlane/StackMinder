@@ -51,7 +51,7 @@ export interface Ctx {
   fetch: typeof fetch;
 }
 
-export const EXPECTED_SCHEMA_VERSION = 8;
+export const EXPECTED_SCHEMA_VERSION = 9;
 export const EXPECTED_TOOLS = ['check_playbook', 'find_similar_error', 'get_project_context', 'list_projects', 'list_rules', 'mark_fix_outcome', 'report_playbook_use', 'save_lesson', 'save_rule'];
 
 const pass = (detail: string): Outcome => ({ status: 'pass', detail });
