@@ -358,3 +358,14 @@ Reviewed every entry point (MCP, dashboard API, webhooks, OAuth callback, cron, 
 - **Launch kit:**
   - The copy checks against Product Hunt's current limits (tagline 60, description 500, 3 tags, gallery 1270×760). The five gallery images are made from the demo account with the demo banner hidden.
   - The Reddit posts lead with useful content, because I couldn't verify each subreddit's self-promotion rules. Dave should check them before posting.
+
+## Run 11: Chrome extension, setup wizard, starters, weekly email (Dec 8, Dave approved items 1-4)
+
+- **Extension sign-in:** a separate key type (`api_keys.kind = 'extension'`), made by "Connect this browser" and handed to the extension through a content script on the StackMinder site. It only works on `/ext/*`, is refused on `/mcp`, and doesn't count toward the plan's tool limit: the extension isn't an AI tool, and charging a slot for it would punish people for using it. Connecting again replaces the old key.
+- **Which pages it watches:** editor pages (`lovable.dev/projects`, `bolt.new`, `replit.com/@`) and preview hosts (`*.lovableproject.com`, `id-preview--*.lovable.app`, `*.webcontainer-api.io`, `*.replit.dev`). Published sites on the same domains (`*.lovable.app` that aren't previews, `*.replit.app`) are left alone, so visiting someone's live app sends nothing.
+- **When it saves on its own:** only when the signs are clear: a build-error overlay cleared, or an error seen twice or more stopped after the AI's change and 20 quiet seconds. A one-off error that might just not have happened again gets a one-tap "Save fix" card instead. The saved fix is the AI's reply, with chat clutter like "Thought for 3 seconds" removed, cut to 1,500 characters and stripped of secrets on the server.
+- **Only strong matches show** in the editor. A preview error the user didn't ask about shouldn't bring up loosely related notes. Lookups count as memory checks, so the Overview and the weekly email show what the extension caught.
+- **The card uses a closed shadow root,** so the editor page's scripts can't read the fixes shown in it.
+- **Wizard sample** is a real saved lesson and a real search, not a canned animation, so it proves search works on the person's own account. It's marked (`projects.is_sample`, lesson source `sample`) and kept out of plan limits, stats, the funnel and the email. It's removed on finish by default, because a sample fix would otherwise be found by real agents later.
+- **Starter recommendations:** a playbook for one tool or framework (Lovable, Bolt, Replit, Next.js, Expo, Python, Firebase, Clerk, AI) is only suggested to people who picked it. "Good habits" always comes first.
+- **First-steps email** goes only to accounts under 14 days old with nothing to report, so at most two. Older quiet accounts still get nothing.

@@ -1,8 +1,8 @@
 # StackMinder: build status
 
-**Updated:** December 7, 2026, overnight build ("Run 9"): growth pack (public demo, shareable playbooks, badge), 9 more sources, and launch hardening (launch guide, `npm run live:check`, security review, clearer onboarding). Then launch prep ("Run 10"): launch kit, an Insights page, and a phone and iPad pass. Before that: renamed to **StackMinder** ("Run 8"), growth features ("Run 6") and your growth decisions ("Run 7").
+**Updated:** December 8, 2026 ("Run 11"): Chrome extension for Lovable, Bolt and Replit previews, a setup wizard with sample data, 7 more starter playbooks and a better weekly email. Before that, December 7, overnight build ("Run 9"): growth pack (public demo, shareable playbooks, badge), 9 more sources, and launch hardening (launch guide, `npm run live:check`, security review, clearer onboarding). Then launch prep ("Run 10"): launch kit, an Insights page, and a phone and iPad pass. Before that: renamed to **StackMinder** ("Run 8"), growth features ("Run 6") and your growth decisions ("Run 7").
 **Earlier:** December 7 (Clerk, Resend, OpenAI/Anthropic, Firebase, Cloudflare, Slack, Discord), December 6 (pre-launch fixes and first live sources; coding playbook), December 5 (Phase 1 and hardening).
-**Result:** Phase 1 is built and hardened, three Phase 2 features are built, StackMinder is a coding playbook as well as a bug memory, and the pre-launch gaps from the product audit are closed in code. **241 automated tests** pass against a real Postgres database (with pgvector), and **50 browser checks** plus **133 touch and small-screen checks** pass in headless Chrome at iPad and phone sizes. Nothing has been pushed to GitHub or deployed yet.
+**Result:** Phase 1 is built and hardened, three Phase 2 features are built, StackMinder is a coding playbook as well as a bug memory, and the pre-launch gaps from the product audit are closed in code. **267 automated tests** (261 pass here; the 6 semantic-search tests need pgvector, which this run's machine could not install), **60 browser checks**, **151 touch and small-screen checks** and **12 extension checks in real Chromium** pass. The code is on GitHub (`150fairviewlane/StackMinder`); not deployed yet.
 
 Where the code is: the attached `stackminder.zip` (also in the project files folder `stackminder/`). It includes the full git history (51 commits). Every judgment call is in `DECISIONS.md`.
 
@@ -156,6 +156,36 @@ Nothing a customer types is stored with their name or contact details, and their
 
 Tests: 238 automated tests and 50 browser checks pass.
 
+### Run 11: extension, setup wizard, starters, weekly email (Dec 8)
+
+- **Chrome extension** (`extension/`, guide in `extension/README.md`):
+  - It catches errors in Lovable, Bolt and Replit previews: crashes, failed API calls (for example Supabase refusing an insert) and build-error overlays.
+  - If you fixed the same error before, a card in the editor shows the fix, with **Put fix in chat** and **Copy fix prompt**.
+  - When the AI fixes something new and the error stays away, it saves what fixed it. It does this on its own when that's clear; otherwise it asks with one tap.
+  - **Connect this browser** on the new Chrome extension page connects it with one tap. It has its own key, which works only for the extension and doesn't use up one of your connected tools.
+  - Tested: 16 server tests, plus `npm run test:extension`, which runs it in real Chromium against fake Lovable pages (12 checks).
+- **Setup wizard** (new accounts land on it):
+  - First you pick your tools and stack.
+  - Then you watch a real search find a sample past fix for a different tool and project, with about 30 minutes saved. This takes about 30 seconds.
+  - Next it suggests starter playbooks that fit, one tap each.
+  - Last, you connect your tool, or get the extension if you use Lovable, Bolt or Replit.
+  - The sample project doesn't count toward the free plan or your stats, and it's removed when you finish unless you keep it.
+- **Starter playbooks:** 7 new ones (12 in all):
+  - Next.js + Supabase + Stripe
+  - Bolt + Supabase
+  - Expo + Supabase
+  - Firebase
+  - Clerk
+  - FastAPI + Postgres
+  - Ready to launch
+
+  The ones that fit what you build with are suggested first in the wizard and on the Playbook page.
+- **Weekly email:**
+  - The subject now reads "StackMinder stopped 4 repeat bugs this week".
+  - The email has a headline with hours saved and the total so far, a list of each bug it stopped (which tool and project), and fixes the extension saved.
+  - New accounts with nothing yet get one "next step" email in their first two weeks instead of nothing.
+  - The Account page has **Send me a test**, and the preview opens inside the page, which works on iPad.
+
 ### Run 10: launch prep (Dec 7)
 
 - **Launch kit** (`StackMinder-Launch-Kit.pdf`, and `docs/LAUNCH-KIT.md` in the code):
@@ -229,7 +259,14 @@ New from run 9:
 33. **Add to Home Screen on your iPad:** open StackMinder in Safari, tap Share, then "Add to Home Screen". It should open full screen with the StackMinder icon.
 34. **Insights:** set `ADMIN_EMAILS` and check the numbers after your own test sign-up.
 
+New from run 11:
+
+35. **Extension on real editors:** load `extension/` unpacked in desktop Chrome, connect it, then break something in a Lovable, a Bolt and a Replit project. Check that the card shows and that the AI's reply is read correctly. Reading the chat is generic, so each editor's page layout needs a look.
+36. **Weekly email from Resend:** tap **Send me a test** on the Account page once `RESEND_API_KEY` is set.
+
 ## Things only you can do
+
+- Publish the Chrome extension: a Chrome Web Store developer account ($5 one-time), then upload `dist/stackminder-extension.zip` (`npm run extension:pack`), and set `EXTENSION_STORE_URL` to its store page. A privacy policy URL is required (use `/privacy`).
 
 - Create the GitHub repo (suggested name: `150fairviewlane/stackminder`) and ask me to push.
 - Buy `stackminder.app`, set `APP_URL` to it, and use `in.stackminder.app` for the alert inbox (`INBOUND_EMAIL_DOMAIN`).
@@ -245,7 +282,6 @@ New from run 9:
 
 ## What's left / suggested next
 
-- Push the code to `150fairviewlane/stackminder` (waiting for you to create the repo).
 - Do the live checks above, in the order of the README.
 - Pre-launch checks from the brief: USPTO trademark search for StackMinder, buy stackminder.app (and stackminder.com later if wanted).
 - Ideas not built yet: Lovable Cloud logs, Firebase Crashlytics; a Claude Code plugin with hooks; Copilot instructions; GitHub sign-in instead of pasted tokens; rate limits shared across instances (today they are per instance, fine for one Replit deployment); smarter "outdated lesson" detection; a team activity feed.

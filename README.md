@@ -122,10 +122,16 @@ Within a day or two the **Memory check rate** panel on the Overview page shows h
 
 ### Set up your playbook (one minute)
 Open **Playbook** in the dashboard and do one of these, or both:
-- **Use a starter:** tap **Use this** on a ready-made playbook (Good habits for any project; Replit + Supabase + Stripe; Lovable + Supabase; Next.js on Vercel; Apps with AI features). You can apply it to all projects or one project, and remove it later.
+- **Use a starter:** tap **Use this** on one of 12 ready-made playbooks (Good habits for any project; Replit + Supabase + Stripe; Lovable + Supabase; Bolt + Supabase; Next.js on Vercel; Next.js + Supabase + Stripe; Expo + Supabase; Firebase; Clerk; FastAPI + Postgres; Apps with AI features; Ready to launch). The ones that fit what you picked in the setup wizard come first. You can apply it to all projects or one project, and remove it later.
 - **Build it from your best project:** pick a GitHub repository (or a Lovable project) and tap **Draft my playbook**. StackMinder reads the project's setup files (package.json, folder layout, file names, and instruction files such as replit.md, AGENTS.md or CLAUDE.md), not your data, and suggests rules. Untick what you don't want and tap **Keep the ticked rules**. Agents only see rules you keep. With `ANTHROPIC_API_KEY` set, one small AI call (well under a cent) adds habits the file scan can't spot.
 
 You can skip this: the playbook also fills up as you correct your agents.
+
+### Chrome extension (Lovable, Bolt, Replit)
+Catches errors in the preview, shows fixes you made before, and saves new fixes on its own. Install and connect: see `extension/README.md`. Once it's in the Chrome Web Store, set `EXTENSION_STORE_URL` so the dashboard shows an "Add to Chrome" button.
+
+### Setup wizard
+New accounts open a 4-step wizard (`/#/welcome`) that shows a sample save before anything is connected. People can skip it, and it doesn't show again once they finish.
 
 ### Import past fixes
 On a project's page, use **From GitHub** (commits, `replit.md`, `.agents/memory`), **From Lovable** or **From Sentry** (or the live sources below). First add the connection on the **Integrations** page:
