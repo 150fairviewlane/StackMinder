@@ -135,7 +135,7 @@ export async function createProject(
 ): Promise<Project> {
   const plan = await userPlan(tx, userId);
   // Only projects this person owns count toward their plan (not team projects).
-  const count = (await tx.query('select count(*)::int as n from projects where not archived and user_id = $1', [userId])).rows[0].n;
+  const count = (await tx.query('select count(*)::int as n from projects where not archived and not is_sample and user_id = $1', [userId])).rows[0].n;
   const limit = limitsFor(plan).projects;
   if (count >= limit) {
     throw new PlanLimitError(

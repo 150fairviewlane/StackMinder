@@ -18,7 +18,9 @@
     "discord:register": "tsx scripts/discord-register.ts",
     "test:browser": "node tests/browser/dashboard.e2e.mjs",
     "live:check": "tsx scripts/live-check.ts",
-    "test:mobile": "node tests/browser/mobile.e2e.mjs"
+    "test:mobile": "node tests/browser/mobile.e2e.mjs",
+    "extension:pack": "node scripts/extension-pack.mjs",
+    "test:extension": "node tests/browser/extension.e2e.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",

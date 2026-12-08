@@ -31,7 +31,9 @@ export function mountMcp(app: Express, db: Db, limiter = new RateLimiter()) {
 
   async function serve(req: Request, res: Response, key: string | undefined) {
     const ip = req.ip ?? 'unknown';
-    const owner = await resolveApiKey(db, key).catch(() => null);
+    // The Chrome extension's key only works for the extension's own endpoints.
+    const found = await resolveApiKey(db, key).catch(() => null);
+    const owner = found?.kind === 'extension' ? null : found;
     if (!owner) {
       // Count failed keys per address, so keys cannot be guessed.
       const wait = limiter.hit(`mcp-auth-fail:${ip}`, LIMITS.mcpAuthFailuresPerIp);

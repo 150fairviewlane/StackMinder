@@ -15,7 +15,7 @@
 import type { Db } from '../db.js';
 import { DEMO_USER_ID } from '../api/auth.js';
 
-const TOOLS = ['replit', 'lovable', 'claude', 'chatgpt', 'cursor', 'claude-code', 'codex', 'grok', 'other'] as const;
+const TOOLS = ['replit', 'lovable', 'bolt', 'claude', 'chatgpt', 'cursor', 'claude-code', 'codex', 'grok', 'other'] as const;
 
 /** Allowed events and, for each, the allowed values of its one property. */
 export const EVENTS: Record<string, { prop?: string; values?: readonly string[] }> = {
@@ -29,6 +29,14 @@ export const EVENTS: Record<string, { prop?: string; values?: readonly string[] 
   saves_card_made: {},
   playbook_published: {},
   playbook_copied: {},
+  extension_connected: {},
+  extension_saved: { prop: 'platform', values: ['lovable', 'bolt', 'replit', 'other'] },
+  extension_auto_saved: { prop: 'platform', values: ['lovable', 'bolt', 'replit', 'other'] },
+  wizard_started: {},
+  wizard_sample_run: {},
+  wizard_finished: {},
+  wizard_skipped: {},
+  digest_test_sent: {},
 };
 
 export function adminEmails(): string[] {
@@ -81,7 +89,7 @@ export async function productReport(db: Db, opts: { days?: number } = {}) {
          (select min(created_at) from projects where user_id = p.id) as project,
          (select min(last_used_at) from api_keys where user_id = p.id and last_used_at is not null) as connected,
          (select min(created_at) from check_events where user_id = p.id) as checked,
-         (select min(created_at) from lessons where user_id = p.id and source <> 'demo') as lesson,
+         (select min(created_at) from lessons where user_id = p.id and source not in ('demo', 'sample')) as lesson,
          least(
            (select min(created_at) from check_events where user_id = p.id and mcp_tool = 'find_similar_error' and result_count > 0),
            (select min(created_at) from alerts where user_id = p.id and kind = 'production_match' and lesson_id is not null)

@@ -8,6 +8,9 @@ import { acceptInvite, createTeam, deleteTeam, getTeam, inviteMember, listTeams,
 import { sendTeamInvite } from '../teams/email.js';
 import type { Client } from '@modelcontextprotocol/client';
 import { createApiKey } from '../auth/apiKeys.js';
+import { finishWizard, removeSample, runSample, saveWizardProfile, wizardState } from '../setup/wizard.js';
+import { recommendStarters } from '../playbook/starters.js';
+import { connectExtension, disconnectExtension, extensionStatus } from '../extension/browser.js';
 import { connectLovable, startLovableOAuth } from '../integrations/lovable.js';
 import { fetchLovableHistory, pushLovableKnowledge, readLovableKnowledge } from '../importers/lovable.js';
 import { dedupe, defaultDrafter, githubSnapshot, LOVABLE_KNOWLEDGE, textSnapshot, type Drafter, type DraftRule } from '../playbook/draft.js';
@@ -50,7 +53,7 @@ import { parseRepo } from '../integrations/github.js';
 import { connectedProviders, deleteSecret, getSecret, saveSecret, type Provider } from '../integrations/secrets.js';
 import { effectivePlan, hasFeature, limitsFor, PlanLimitError } from '../plans.js';
 import { openAlerts, refreshAlerts } from '../alerts/engine.js';
-import { buildDigest } from '../alerts/digest.js';
+import { buildStarterNudge, sendTestDigest, buildDigest } from '../alerts/digest.js';
 import { buildContextPack, packLessons } from '../packs/contextPack.js';
 import { openLessonsPullRequest, renderManagedBlock, TARGET_FILES } from '../packs/pushMode.js';
 import { withService } from '../db.js';
@@ -158,9 +161,9 @@ export function apiRouter(deps: ApiDeps): Router {
       const profile = (await tx.query('select email, display_name, plan, digest_opt_in, timezone from profiles where id = $1', [userId])).rows[0];
       const counts = (
         await tx.query(`select
-            (select count(*) from projects where not archived and user_id = $1)::int as projects,
+            (select count(*) from projects where not archived and not is_sample and user_id = $1)::int as projects,
             (select count(*) from lessons where status <> 'archived' and user_id = $1)::int as memories,
-            (select count(*) from api_keys where revoked_at is null)::int as tools`, [userId])
+            (select count(*) from api_keys where revoked_at is null and kind = 'tool')::int as tools`, [userId])
       ).rows[0];
       const plan = await effectivePlan(tx, userId);
       return {
@@ -500,11 +503,11 @@ export function apiRouter(deps: ApiDeps): Router {
   r.get('/onboarding', asUser(db, async (_req, _res, tx, userId) => {
     const f = (
       await tx.query(`select
-        exists (select 1 from projects where not archived) as project,
-        exists (select 1 from api_keys where revoked_at is null) as key,
-        exists (select 1 from api_keys where last_used_at is not null) as connected,
+        exists (select 1 from projects where not archived and not is_sample) as project,
+        exists (select 1 from api_keys where revoked_at is null and kind = 'tool') as key,
+        exists (select 1 from api_keys where last_used_at is not null and kind = 'tool') as connected,
         exists (select 1 from check_events where mcp_tool in ('get_project_context', 'find_similar_error')) as instruction,
-        exists (select 1 from lessons) as lesson,
+        exists (select 1 from lessons where source <> 'sample') as lesson,
         exists (select 1 from import_runs) as imported,
         exists (select 1 from rules where status = 'active') as playbook,
         exists (select 1 from projects where hook_token is not null or inbox_token is not null) as hooks`)
@@ -528,7 +531,7 @@ export function apiRouter(deps: ApiDeps): Router {
 
   // --- Access keys for AI tools -------------------------------------------
   r.get('/keys', asUser(db, async (_req, _res, tx) => ({
-    keys: (await tx.query(`select id, label, key_prefix, created_at, last_used_at, oauth_client_id is not null as one_tap from api_keys where revoked_at is null order by created_at`)).rows,
+    keys: (await tx.query(`select id, label, key_prefix, created_at, last_used_at, oauth_client_id is not null as one_tap from api_keys where revoked_at is null and kind = 'tool' order by created_at`)).rows,
   })));
   r.post('/keys', asUser(db, async (req, _res, tx, userId) => {
     const b = z.object({ label: z.string().trim().min(1).max(60) }).parse(req.body);
@@ -540,6 +543,31 @@ export function apiRouter(deps: ApiDeps): Router {
     if (!r2.rowCount) throw new HttpError(404, 'Key not found.');
     return { ok: true };
   }));
+
+  // --- Setup wizard --------------------------------------------------------
+  r.get('/wizard', asUser(db, async (_req, _res, tx, userId) => wizardState(tx, userId)));
+  r.post('/wizard/profile', asUser(db, async (req, _res, tx, userId) => saveWizardProfile(tx, userId, req.body)));
+  r.post('/wizard/sample', asUser(db, async (_req, _res, tx, userId) => {
+    const out = await runSample(tx, userId);
+    trackEvent(db, userId, 'wizard_sample_run').catch(() => {});
+    return out;
+  }));
+  r.delete('/wizard/sample', asUser(db, async (_req, _res, tx) => removeSample(tx)));
+  r.post('/wizard/finish', asUser(db, async (req, _res, tx, userId) => {
+    const b = z.object({ keep_sample: z.boolean().default(false), skipped: z.boolean().default(false) }).parse(req.body ?? {});
+    if (!b.keep_sample) await removeSample(tx);
+    trackEvent(db, userId, b.skipped ? 'wizard_skipped' : 'wizard_finished').catch(() => {});
+    return finishWizard(tx, userId);
+  }));
+
+  // --- Chrome extension ----------------------------------------------------
+  r.get('/extension', asUser(db, async (_req, _res, tx) => ({ ...(await extensionStatus(tx)), store_url: process.env.EXTENSION_STORE_URL?.trim() || null }))); 
+  r.post('/extension/connect', asUser(db, async (_req, _res, tx, userId) => {
+    const out = await connectExtension(tx, userId);
+    trackEvent(db, userId, 'extension_connected').catch(() => {});
+    return { key: out.key, app_url: config.appUrl };
+  }));
+  r.delete('/extension', asUser(db, async (_req, _res, tx) => ({ revoked: await disconnectExtension(tx) })));
 
   // --- One-tap sign-in (approval page) -------------------------------------
   const oauthCall = (fn: (req: Request, userId: string) => Promise<unknown>) => async (req: Request, res: Response, next: NextFunction) => {
@@ -664,9 +692,21 @@ export function apiRouter(deps: ApiDeps): Router {
 
   r.get('/digest/preview', asUser(db, async (_req, _res, tx, userId) => {
     await refreshAlerts(tx, userId);
-    const d = await buildDigest(tx);
+    const week = await buildDigest(tx);
+    const d = !week.stats.checks && !week.stats.saved && !week.html.includes('Worth a look') ? await buildStarterNudge(tx) : week;
     return { subject: d.subject, html: d.html, text: d.text };
   }));
+
+  r.post('/digest/test', async (req, res, next) => {
+    try {
+      if (req.user!.demo) throw new HttpError(403, 'The demo account cannot send email.');
+      const out = await sendTestDigest(db, req.user!.id);
+      if (out.sent) trackEvent(db, req.user!.id, 'digest_test_sent').catch(() => {});
+      res.json(out);
+    } catch (err) {
+      next(err);
+    }
+  });
 
   // --- Lovable (OAuth sign-in to Lovable's MCP server) ---------------------
   const lovable = (userId: string) => (deps.lovableClient ? deps.lovableClient(userId) : connectLovable(db, userId, deps.fetchImpl));
@@ -964,8 +1004,11 @@ export function apiRouter(deps: ApiDeps): Router {
   // until the user keeps them.
   const scopeBody = z.object({ project_id: uuid.nullable().optional() });
 
-  r.get('/playbook', asUser(db, async (req, _res, tx) => {
+  r.get('/playbook', asUser(db, async (req, _res, tx, userId) => {
     const project = uuid.optional().parse(req.query.project || undefined);
+    const prof = (await tx.query('select builder_tools, builder_stack from profiles where id = $1', [userId])).rows[0];
+    // Starters that fit what this person builds with (from the setup wizard), best first.
+    const recommended = prof && (prof.builder_tools?.length || prof.builder_stack?.length) ? recommendStarters(prof.builder_tools, prof.builder_stack, 4) : [];
     const rules = await mem.listRules(tx, project, { includeDrafts: true });
     const applied = (
       await tx.query(`select starter_id, project_id, count(*)::int as n from rules where starter_id is not null group by 1, 2`)
@@ -974,6 +1017,7 @@ export function apiRouter(deps: ApiDeps): Router {
       rules: rules.filter((r) => r.status === 'active'),
       drafts: rules.filter((r) => r.status === 'draft'),
       categories: mem.RULE_CATEGORIES.map((id) => ({ id, label: mem.CATEGORY_LABELS[id] })),
+      recommended: recommended,
       starters: STARTER_PLAYBOOKS.map((s) => ({
         id: s.id,
         name: s.name,

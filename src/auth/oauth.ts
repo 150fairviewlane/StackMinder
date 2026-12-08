@@ -303,7 +303,7 @@ async function activeKeysExcluding(tx: import('../db.js').Tx, clientId: string):
   return (
     await tx.query(
       `select count(*)::int as n from api_keys k
-        where k.revoked_at is null
+        where k.revoked_at is null and k.kind = 'tool'
           and k.oauth_client_id is distinct from $1`,
       [clientId],
     )
@@ -379,7 +379,7 @@ async function issue(db: Db, userId: string, client: { client_id: string; client
       client.client_id,
     ]);
     const plan = await effectivePlan(tx, userId);
-    const active = (await tx.query('select count(*)::int as n from api_keys where user_id = $1 and revoked_at is null', [userId])).rows[0].n;
+    const active = (await tx.query('select count(*)::int as n from api_keys where user_id = $1 and revoked_at is null and kind = \'tool\'', [userId])).rows[0].n;
     if (active >= limitsFor(plan).tools) throw new OAuthError('access_denied', 'Your StackMinder plan has no free tool slots. Remove a tool on the Setup page.');
     const k = await tx.query(
       `insert into api_keys (user_id, label, key_prefix, key_hash, expires_at, oauth_client_id)

@@ -13,6 +13,7 @@ import express, { type Express } from 'express';
 import { config } from './config.js';
 import type { Db } from './db.js';
 import { mountMcp } from './mcp/http.js';
+import { mountExtension } from './extension/routes.js';
 import { requireUser, supabaseVerifier, type TokenVerifier } from './api/auth.js';
 import { apiErrorHandler, apiRouter } from './api/routes.js';
 import { mountCron } from './jobs.js';
@@ -81,6 +82,9 @@ export function createApp(deps: AppDeps): Express {
   // MCP endpoint for AI tools.
   app.use('/mcp', limitBy(limiter, 'mcp-ip', LIMITS.mcpPerIp, ip), express.json({ limit: '1mb' }));
   mountMcp(app, deps.db, limiter);
+
+  // Chrome extension (Lovable, Bolt and Replit previews).
+  mountExtension(app, deps.db, limiter);
 
   // Scheduled jobs (alerts, weekly digest) for an external scheduler.
   app.use('/internal', limitBy(limiter, 'public-ip', LIMITS.publicPerIp, ip), express.json({ limit: '10kb' }));
@@ -340,7 +344,7 @@ export function createApp(deps: AppDeps): Express {
     requireUser(deps.verifyToken ?? supabaseVerifier(), { demoMode: Boolean(deps.demoMode) }),
     limitBy(limiter, 'api-user', LIMITS.apiPerUser, (req) => req.user?.id),
     limitBy(limiter, 'heavy-user', LIMITS.heavyPerUser, (req) =>
-      req.method === 'POST' && (/^\/projects\/[^/]+\/(import|push)/.test(req.path) || /^\/teams\/[^/]+\/invites$/.test(req.path)) ? req.user?.id : undefined),
+      req.method === 'POST' && (/^\/projects\/[^/]+\/(import|push)/.test(req.path) || /^\/teams\/[^/]+\/invites$/.test(req.path) || req.path === '/digest/test') ? req.user?.id : undefined),
     deps.demoMode === 'public' ? readOnlyDemoGuard : demoGuard,
     apiRouter({ db: deps.db, fetchImpl: deps.fetchImpl, lovableClient: deps.lovableClient, stripe: deps.stripe, drafter: deps.drafter, metadataFetcher: deps.metadataFetcher }),
     apiErrorHandler,

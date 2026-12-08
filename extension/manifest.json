@@ -1,0 +1,102 @@
+{
+  "manifest_version": 3,
+  "name": "StackMinder: fix memory for Lovable, Bolt and Replit",
+  "short_name": "StackMinder",
+  "version": "0.1.0",
+  "description": "Catches errors in your Lovable, Bolt and Replit previews, shows fixes you made before, and saves new fixes automatically.",
+  "minimum_chrome_version": "116",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "StackMinder",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "storage",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://stackminder.app/*",
+    "https://lovable.dev/*",
+    "https://bolt.new/*",
+    "https://replit.com/*",
+    "https://*.lovableproject.com/*",
+    "https://*.lovable.app/*",
+    "https://*.webcontainer-api.io/*",
+    "https://*.webcontainer.io/*",
+    "https://*.replit.dev/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.lovableproject.com/*",
+        "https://*.lovable.app/*",
+        "https://*.webcontainer-api.io/*",
+        "https://*.webcontainer.io/*",
+        "https://*.replit.dev/*"
+      ],
+      "js": [
+        "preview-hook.js"
+      ],
+      "world": "MAIN",
+      "all_frames": true,
+      "match_origin_as_fallback": true,
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://*.lovableproject.com/*",
+        "https://*.lovable.app/*",
+        "https://*.webcontainer-api.io/*",
+        "https://*.webcontainer.io/*",
+        "https://*.replit.dev/*"
+      ],
+      "js": [
+        "lib/core.js",
+        "ui.js",
+        "preview.js"
+      ],
+      "all_frames": true,
+      "match_origin_as_fallback": true,
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://lovable.dev/projects/*",
+        "https://bolt.new/*",
+        "https://replit.com/@*"
+      ],
+      "js": [
+        "lib/core.js",
+        "ui.js",
+        "editor.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://stackminder.app/*"
+      ],
+      "js": [
+        "connect.js"
+      ],
+      "run_at": "document_start"
+    }
+  ]
+}

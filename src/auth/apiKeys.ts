@@ -11,6 +11,8 @@ export interface KeyOwner {
   userId: string;
   keyId: string;
   tool: string;
+  /** 'tool' for AI tools (MCP), 'extension' for the Chrome extension. */
+  kind: 'tool' | 'extension';
 }
 
 export function hashKey(key: string): string {
@@ -28,7 +30,7 @@ export function toolSlug(label: string): string {
  */
 export async function createApiKey(tx: Tx, userId: string, label: string): Promise<{ id: string; key: string }> {
   const plan = await effectivePlan(tx, userId);
-  const active = (await tx.query('select count(*)::int as n from api_keys where revoked_at is null')).rows[0].n;
+  const active = (await tx.query("select count(*)::int as n from api_keys where revoked_at is null and kind = 'tool'")).rows[0].n;
   const limit = limitsFor(plan).tools;
   if (active >= limit) {
     throw new PlanLimitError(`Your plan connects up to ${limit} tools. Remove a key or upgrade to add more.`);
@@ -47,9 +49,9 @@ export async function resolveApiKey(db: Db, key: string | undefined | null): Pro
   const r = await db.query(
     `update api_keys set last_used_at = now()
       where key_hash = $1 and revoked_at is null and (expires_at is null or expires_at > now())
-      returning id, user_id, label`,
+      returning id, user_id, label, kind`,
     [hashKey(key)],
   );
   const row = r.rows[0];
-  return row ? { userId: row.user_id, keyId: row.id, tool: toolSlug(row.label) } : null;
+  return row ? { userId: row.user_id, keyId: row.id, tool: toolSlug(row.label), kind: row.kind === 'extension' ? 'extension' : 'tool' } : null;
 }
