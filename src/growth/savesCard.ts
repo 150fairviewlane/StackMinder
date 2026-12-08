@@ -45,7 +45,7 @@ export async function monthStats(tx: Tx, month: string): Promise<CardStats> {
       `select
         (select count(*) from check_events where mcp_tool = 'find_similar_error' and result_count > 0 and created_at >= $1 and created_at < $2)::int as answered,
         (select count(*) from alerts where kind = 'production_match' and lesson_id is not null and created_at >= $1 and created_at < $2)::int as live,
-        (select count(*) from lessons where created_at >= $1 and created_at < $2 and source <> 'demo')::int as lessons_saved,
+        (select count(*) from lessons where created_at >= $1 and created_at < $2 and source not in ('demo', 'sample'))::int as lessons_saved,
         (select count(*) from check_events where mcp_tool = 'report_playbook_use' and created_at >= $1 and created_at < $2)::int as rules_reports`,
       [start, end],
     )

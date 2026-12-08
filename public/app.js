@@ -331,6 +331,11 @@ async function route() {
 // ---------------------------------------------------------------------------
 
 async function renderHome() {
+  if (token !== 'demo' && !sessionStorage.getItem('sm-wizard-checked')) {
+    sessionStorage.setItem('sm-wizard-checked', '1');
+    const w = await api('/wizard').catch(() => null);
+    if (w?.show) { location.hash = '#/welcome'; return; }
+  }
   const [{ projects }, { tools }, alerts, onboarding, stats] = await Promise.all([
     api('/projects'),
     api('/check-rate'),
@@ -944,11 +949,11 @@ function draftFromProject(projects) {
     h('p.tiny.muted', 'GitHub needs to be connected on the Integrations page first.'));
 }
 
-function starterCard(s, projects) {
+function starterCard(s, projects, fits = false) {
   const applied = s.applied_to.length > 0;
   const scope = projectSelect(projects, '', 'All my projects');
   return h('div.card.stack',
-    h('div.spread', h('h3', s.name), applied ? h('span.pill.ok', 'Added') : null),
+    h('div.spread', h('h3', s.name), applied ? h('span.pill.ok', 'Added') : fits ? h('span.pill', 'Fits your stack') : null),
     h('p.small.muted', s.summary),
     h('div.tags', s.fits.map((f) => h('span.pill.gray', f))),
     h('details', h('summary', { style: 'cursor:pointer;min-height:var(--tap);display:flex;align-items:center;font-weight:600' }, `See the ${s.rules.length} rules`),
@@ -993,7 +998,9 @@ async function renderPlaybook() {
     pb.drafts.length ? draftReview(pb.drafts, pb.categories) : null,
     empty && !pb.drafts.length ? h('div.card.soft', h('b', 'Start in one tap.'), h('p.small', 'Pick a starter below or build your playbook from your best project. Or skip it: when you correct an AI tool, it will offer to save the correction here, so the playbook grows on its own.')) : null,
     h('section.stack', h('h2', 'Quick start'),
-      h('div.grid', draftFromProject(projects), ...pb.starters.map((s) => starterCard(s, projects)))),
+      h('div.grid', draftFromProject(projects), ...[...pb.starters]
+        .sort((a, b) => (pb.recommended?.includes(b.id) ? 1 : 0) - (pb.recommended?.includes(a.id) ? 1 : 0))
+        .map((s) => starterCard(s, projects, pb.recommended?.includes(s.id) && s.id !== 'essentials')))),
     h('section.stack', h('h2', `Your rules${pb.rules.length ? ` (${pb.rules.length})` : ''}`),
       h('div.card.soft', h('label', 'New rule', rule),
         h('div.row', h('label', { style: 'flex:1 1 180px' }, 'Section', section), h('label', { style: 'flex:1 1 180px' }, 'Applies to', proj), h('label', { style: 'flex:2 1 220px' }, 'Why', reason)),
@@ -1572,4 +1579,139 @@ async function renderAdmin() {
     h('section.stack', h('h2', 'Dashboard events'), table(['Event', 'Detail', 'Times', 'People'], r.events.map((e) => [e.name.replace(/_/g, ' '), e.value || '', e.times, e.people]))),
   );
 }
-async function renderWizard() { location.hash = '#/'; }
+
+// ---------------------------------------------------------------------------
+// Setup wizard: see a save in under two minutes, before connecting anything
+// ---------------------------------------------------------------------------
+
+const WIZ_TOOLS = { lovable: 'Lovable', bolt: 'Bolt', replit: 'Replit', cursor: 'Cursor', 'claude-code': 'Claude Code', codex: 'Codex', claude: 'Claude', chatgpt: 'ChatGPT', v0: 'v0', other: 'Something else' };
+const WIZ_STACK = { supabase: 'Supabase', stripe: 'Stripe', nextjs: 'Next.js', firebase: 'Firebase', clerk: 'Clerk', ai: 'AI features (OpenAI, Claude)', expo: 'Mobile app (Expo)', python: 'Python', vercel: 'Vercel' };
+const SETUP_TOOL_IDS = ['replit', 'claude', 'chatgpt', 'lovable', 'cursor', 'claude-code', 'codex', 'grok'];
+const PREVIEW_TOOLS = ['lovable', 'bolt', 'replit'];
+
+async function renderWizard() {
+  const w = await api('/wizard');
+  const st = renderWizard.st || (renderWizard.st = { step: 1, tools: new Set(w.tools), stack: new Set(w.stack), recommended: w.recommended, sample: null, added: new Set() });
+  if (st.step === 1 && !renderWizard.started) { renderWizard.started = true; track('wizard_started'); }
+  const STEPS = ['What you build with', 'See it work', 'Your playbook', 'Connect'];
+  const dots = h('div.wiz-dots', { 'aria-label': `Step ${st.step} of ${STEPS.length}` }, STEPS.map((label, i) => h('span', { class: i + 1 < st.step ? 'done' : i + 1 === st.step ? 'on' : '' }, h('b', String(i + 1)), h('span.wiz-dot-label', label))));
+  const skip = h('button.btn.small', { onclick: async () => { await api('/wizard/finish', { method: 'POST', body: { skipped: true } }); renderWizard.st = null; location.hash = '#/'; } }, 'Skip for now');
+  const go = (n) => { st.step = n; renderWizard(); window.scrollTo(0, 0); };
+  const chips = (all, set) => h('div.chips', Object.entries(all).map(([id, label]) => {
+    const b = h('button.chip', { type: 'button', 'aria-pressed': String(set.has(id)), onclick: () => { set.has(id) ? set.delete(id) : set.add(id); b.setAttribute('aria-pressed', String(set.has(id))); } }, label);
+    return b;
+  }));
+
+  let body;
+  if (st.step === 1) {
+    body = h('div.stack',
+      h('h1', 'Welcome to StackMinder'),
+      h('p.lead', 'Two quick questions, then you will see StackMinder stop a repeat bug. About two minutes, nothing to connect yet.'),
+      h('section.card.stack', h('h3', 'Which AI tools do you build with?'), h('p.small.muted', 'Pick all that apply.'), chips(WIZ_TOOLS, st.tools)),
+      h('section.card.stack', h('h3', 'What is in your app?'), h('p.small.muted', 'Optional. It picks the example and the starter rules.'), chips(WIZ_STACK, st.stack)),
+      h('div.row', h('button.btn.primary', { onclick: async (e) => {
+        e.currentTarget.disabled = true;
+        try {
+          const r = await api('/wizard/profile', { method: 'POST', body: { tools: [...st.tools], stack: [...st.stack] } });
+          st.recommended = r.recommended;
+          const first = [...st.tools].find((t) => SETUP_TOOL_IDS.includes(t));
+          if (first) localStorage.setItem('sm-tool', first);
+          go(2);
+        } catch (err) { showError(err); e.currentTarget.disabled = false; }
+      } }, 'Continue')));
+  } else if (st.step === 2) {
+    const stage = h('div.stack');
+    const run = async (btn) => {
+      btn.disabled = true;
+      btn.textContent = 'Running...';
+      try {
+        st.sample = await api('/wizard/sample', { method: 'POST' });
+        playSample(stage, st.sample, () => next.hidden = false);
+        btn.remove();
+      } catch (err) { showError(err); btn.disabled = false; btn.textContent = 'Run the demo'; }
+    };
+    const next = h('div.row', { hidden: true }, h('button.btn.primary', { onclick: () => go(3) }, 'Continue'));
+    const start = h('button.btn.primary', { onclick: (e) => run(e.currentTarget) }, 'Run the demo');
+    body = h('div.stack',
+      h('h1', 'See it work'),
+      h('p.lead', 'This is what happens every time an AI tool hits an error it has seen before, in any of your projects.'),
+      stage,
+      st.sample ? null : h('div.row', start),
+      next);
+    if (st.sample) { playSample(stage, st.sample, () => (next.hidden = false), true); }
+  } else if (st.step === 3) {
+    const cards = (st.recommended || []).map((r) => {
+      const added = st.added.has(r.id);
+      const btn = h('button.btn', { class: added ? '' : 'primary', disabled: added, onclick: async () => {
+        btn.disabled = true;
+        try {
+          const out = await api(`/playbook/starters/${r.id}`, { method: 'POST', body: {} });
+          st.added.add(r.id);
+          btn.textContent = `Added ${out.added} rules`;
+          btn.classList.remove('primary');
+        } catch (err) { showError(err); btn.disabled = false; }
+      } }, added ? 'Added' : `Add ${r.rule_count} rules`);
+      return h('div.card.stack', h('h3', r.name), h('p.small.muted', r.summary),
+        h('ul.small', { style: 'margin:0;padding-left:20px' }, r.example.map((x) => h('li', x)), h('li.muted', `and ${r.rule_count - r.example.length} more`)),
+        h('div', btn));
+    });
+    body = h('div.stack',
+      h('h1', 'Start your playbook'),
+      h('p.lead', 'Your playbook is how you like things built. Every connected tool reads it before building, so your projects stay consistent. These fit what you picked.'),
+      h('div.grid', cards),
+      h('p.small.muted', 'You can edit or remove any rule later on the Playbook page.'),
+      h('div.row', h('button.btn.primary', { onclick: () => go(4) }, 'Continue'), h('button.btn', { onclick: () => go(4) }, 'Not now')));
+  } else {
+    const tools = [...st.tools].filter((t) => t !== 'other');
+    const keep = h('input', { type: 'checkbox' });
+    const rows = tools.length ? tools.map((t) => {
+      const name = WIZ_TOOLS[t];
+      const links = [];
+      if (SETUP_TOOL_IDS.includes(t)) links.push(h('a.btn.small.primary', { href: `#/setup?tool=${t}`, 'data-finish': '1' }, `Connect ${name}`));
+      if (PREVIEW_TOOLS.includes(t)) links.push(h('a.btn.small', { href: '#/extension', 'data-finish': '1' }, 'Get the Chrome extension'));
+      if (!links.length) links.push(h('a.btn.small', { href: '#/setup', 'data-finish': '1' }, 'See how to connect'));
+      return h('div.lesson', h('div.spread', h('b', name), h('div.row', links)),
+        PREVIEW_TOOLS.includes(t) ? h('p.tiny.muted', t === 'bolt' ? 'The Chrome extension watches your Bolt preview for errors and saves fixes on its own.' : 'Connect it for the AI agent, and add the Chrome extension to catch errors in the preview.') : null);
+    }) : [h('div.lesson', h('div.spread', h('b', 'Your AI tool'), h('a.btn.small.primary', { href: '#/setup', 'data-finish': '1' }, 'Connect a tool')))];
+    const finish = async (href) => {
+      await api('/wizard/finish', { method: 'POST', body: { keep_sample: keep.checked } });
+      renderWizard.st = null;
+      localStorage.setItem('dfx-onboarding-hidden', '0');
+      location.hash = href;
+    };
+    body = h('div.stack',
+      h('h1', 'Connect your tool'),
+      h('p.lead', 'One tap for most tools. From then on your AI checks StackMinder before fixing an error and saves what worked, on its own.'),
+      h('section.stack', rows),
+      h('label.check', keep, 'Keep the sample project to look around (you can delete it any time)'),
+      h('div.row', h('button.btn', { onclick: () => finish('#/') }, 'Go to my overview')));
+    body.addEventListener('click', (e) => {
+      const a = e.target.closest('a[data-finish]');
+      if (!a) return;
+      e.preventDefault();
+      finish(a.getAttribute('href'));
+    });
+  }
+  show($app, h('div.wiz', h('div.spread', dots, skip), body));
+}
+
+/** The sample run, as a short story: then, today, found it. */
+function playSample(stage, s, done, instant = false) {
+  const when = (d) => { const days = Math.round((Date.now() - new Date(d)) / 86400000); return days >= 14 ? `${Math.round(days / 7)} weeks ago` : `${days} days ago`; };
+  const past = h('div.card.wiz-step', h('span.pill.gray', `${when(s.past.when)} · ${s.past.tool} · ${s.project.name}`),
+    h('b', s.past.title), h('div.code', s.past.error), h('p.small', h('b', 'What fixed it: '), s.past.fix),
+    h('p.small', h('span.pill.ok', 'Saved to StackMinder')));
+  const today = h('div.card.wiz-step', h('span.pill.gray', `Today · ${s.today.tool} · a new project`),
+    h('b', s.today.where), h('div.code', s.today.error), h('p.small.muted', 'Your AI checks StackMinder before trying to fix it...'));
+  const found = s.found
+    ? h('div.card.brand.wiz-step', h('h3', 'Found it. Repeat bug stopped.'),
+        h('p.small', `You fixed this before in ${s.found.project_name}, with a different tool. ${s.today.tool} gets the fix straight away instead of guessing:`),
+        h('blockquote.wiz-quote', s.found.agent_says),
+        h('p.small', h('b', `About ${s.minutes_saved} minutes saved.`), ' That is one save. StackMinder counts every one on your Overview and in a weekly email.'))
+    : h('div.card.wiz-step', h('p.small', 'The search did not find it this time. Try again in a moment.'));
+  const parts = [past, today, found];
+  if (instant) { show(stage, parts); done(); return; }
+  show(stage, past);
+  setTimeout(() => stage.append(today), 1100);
+  setTimeout(() => { stage.append(found); found.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); done(); }, 2600);
+}

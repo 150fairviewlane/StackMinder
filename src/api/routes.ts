@@ -8,6 +8,8 @@ import { acceptInvite, createTeam, deleteTeam, getTeam, inviteMember, listTeams,
 import { sendTeamInvite } from '../teams/email.js';
 import type { Client } from '@modelcontextprotocol/client';
 import { createApiKey } from '../auth/apiKeys.js';
+import { finishWizard, removeSample, runSample, saveWizardProfile, wizardState } from '../setup/wizard.js';
+import { recommendStarters } from '../playbook/starters.js';
 import { connectExtension, disconnectExtension, extensionStatus } from '../extension/browser.js';
 import { connectLovable, startLovableOAuth } from '../integrations/lovable.js';
 import { fetchLovableHistory, pushLovableKnowledge, readLovableKnowledge } from '../importers/lovable.js';
@@ -501,11 +503,11 @@ export function apiRouter(deps: ApiDeps): Router {
   r.get('/onboarding', asUser(db, async (_req, _res, tx, userId) => {
     const f = (
       await tx.query(`select
-        exists (select 1 from projects where not archived) as project,
+        exists (select 1 from projects where not archived and not is_sample) as project,
         exists (select 1 from api_keys where revoked_at is null and kind = 'tool') as key,
         exists (select 1 from api_keys where last_used_at is not null and kind = 'tool') as connected,
         exists (select 1 from check_events where mcp_tool in ('get_project_context', 'find_similar_error')) as instruction,
-        exists (select 1 from lessons) as lesson,
+        exists (select 1 from lessons where source <> 'sample') as lesson,
         exists (select 1 from import_runs) as imported,
         exists (select 1 from rules where status = 'active') as playbook,
         exists (select 1 from projects where hook_token is not null or inbox_token is not null) as hooks`)
@@ -540,6 +542,22 @@ export function apiRouter(deps: ApiDeps): Router {
     const r2 = await tx.query(`update api_keys set revoked_at = now() where id = $1 and revoked_at is null`, [uuid.parse(req.params.id)]);
     if (!r2.rowCount) throw new HttpError(404, 'Key not found.');
     return { ok: true };
+  }));
+
+  // --- Setup wizard --------------------------------------------------------
+  r.get('/wizard', asUser(db, async (_req, _res, tx, userId) => wizardState(tx, userId)));
+  r.post('/wizard/profile', asUser(db, async (req, _res, tx, userId) => saveWizardProfile(tx, userId, req.body)));
+  r.post('/wizard/sample', asUser(db, async (_req, _res, tx, userId) => {
+    const out = await runSample(tx, userId);
+    trackEvent(db, userId, 'wizard_sample_run').catch(() => {});
+    return out;
+  }));
+  r.delete('/wizard/sample', asUser(db, async (_req, _res, tx) => removeSample(tx)));
+  r.post('/wizard/finish', asUser(db, async (req, _res, tx, userId) => {
+    const b = z.object({ keep_sample: z.boolean().default(false), skipped: z.boolean().default(false) }).parse(req.body ?? {});
+    if (!b.keep_sample) await removeSample(tx);
+    trackEvent(db, userId, b.skipped ? 'wizard_skipped' : 'wizard_finished').catch(() => {});
+    return finishWizard(tx, userId);
   }));
 
   // --- Chrome extension ----------------------------------------------------
@@ -974,8 +992,11 @@ export function apiRouter(deps: ApiDeps): Router {
   // until the user keeps them.
   const scopeBody = z.object({ project_id: uuid.nullable().optional() });
 
-  r.get('/playbook', asUser(db, async (req, _res, tx) => {
+  r.get('/playbook', asUser(db, async (req, _res, tx, userId) => {
     const project = uuid.optional().parse(req.query.project || undefined);
+    const prof = (await tx.query('select builder_tools, builder_stack from profiles where id = $1', [userId])).rows[0];
+    // Starters that fit what this person builds with (from the setup wizard), best first.
+    const recommended = prof && (prof.builder_tools?.length || prof.builder_stack?.length) ? recommendStarters(prof.builder_tools, prof.builder_stack, 4) : [];
     const rules = await mem.listRules(tx, project, { includeDrafts: true });
     const applied = (
       await tx.query(`select starter_id, project_id, count(*)::int as n from rules where starter_id is not null group by 1, 2`)
@@ -984,6 +1005,7 @@ export function apiRouter(deps: ApiDeps): Router {
       rules: rules.filter((r) => r.status === 'active'),
       drafts: rules.filter((r) => r.status === 'draft'),
       categories: mem.RULE_CATEGORIES.map((id) => ({ id, label: mem.CATEGORY_LABELS[id] })),
+      recommended: recommended,
       starters: STARTER_PLAYBOOKS.map((s) => ({
         id: s.id,
         name: s.name,

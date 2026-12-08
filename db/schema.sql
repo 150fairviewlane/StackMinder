@@ -1083,5 +1083,11 @@ alter table public.lessons add constraint lessons_source_check
                     'netlify', 'render', 'railway', 'posthog', 'betterstack', 'uptimerobot', 'crisp', 'intercom', 'tally',
                     'browser', 'sample'));
 
+-- What someone builds with (setup wizard), used to suggest starter playbooks.
+alter table public.profiles add column if not exists builder_tools text[] not null default '{}';
+alter table public.profiles add column if not exists builder_stack text[] not null default '{}';
+alter table public.profiles add column if not exists wizard_done_at timestamptz;
+grant update (builder_tools, builder_stack, wizard_done_at) on public.profiles to authenticated;
+
 insert into public.schema_version (id, version) values (1, 9)
   on conflict (id) do update set version = excluded.version, applied_at = now();

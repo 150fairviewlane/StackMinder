@@ -89,7 +89,7 @@ export async function productReport(db: Db, opts: { days?: number } = {}) {
          (select min(created_at) from projects where user_id = p.id) as project,
          (select min(last_used_at) from api_keys where user_id = p.id and last_used_at is not null) as connected,
          (select min(created_at) from check_events where user_id = p.id) as checked,
-         (select min(created_at) from lessons where user_id = p.id and source <> 'demo') as lesson,
+         (select min(created_at) from lessons where user_id = p.id and source not in ('demo', 'sample')) as lesson,
          least(
            (select min(created_at) from check_events where user_id = p.id and mcp_tool = 'find_similar_error' and result_count > 0),
            (select min(created_at) from alerts where user_id = p.id and kind = 'production_match' and lesson_id is not null)

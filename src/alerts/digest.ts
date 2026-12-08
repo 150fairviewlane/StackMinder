@@ -31,7 +31,7 @@ export async function buildDigest(tx: Tx, now = new Date(), opts: { unsubscribeU
       `select
          (select count(*) from check_events where created_at >= $1 and mcp_tool in ('find_similar_error','get_project_context'))::int as checks,
          (select count(*) from check_events where created_at >= $1 and mcp_tool = 'find_similar_error' and result_count > 0)::int as hits,
-         (select count(*) from lessons where created_at >= $1)::int as saved,
+         (select count(*) from lessons where created_at >= $1 and source not in ('demo', 'sample'))::int as saved,
          (select count(*) from fix_outcomes where created_at >= $1 and worked)::int as worked,
          (select count(*) from alerts where created_at >= $1 and kind = 'production_match' and lesson_id is not null)::int as live`,
       [since],
@@ -44,7 +44,7 @@ export async function buildDigest(tx: Tx, now = new Date(), opts: { unsubscribeU
   const newLessons = (
     await tx.query(
       `select l.title, l.fix, p.name as project_name from lessons l left join projects p on p.id = l.project_id
-        where l.created_at >= $1 order by l.created_at desc limit 5`,
+        where l.created_at >= $1 and l.source not in ('demo', 'sample') order by l.created_at desc limit 5`,
       [since],
     )
   ).rows;
