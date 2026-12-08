@@ -170,8 +170,9 @@ export function trimFix(reply: string): string {
   const text = reply
     .replace(/\r/g, '')
     .split('\n')
-    .map((l) => l.trim())
-    .filter((l) => l && !/^(thought for|worked for|edited|restore|copy|undo|show all|preview)\b/i.test(l))
+    .map((l) => l.trim().replace(/^(thought|worked) for \d+\s*\w*\.?\s*/i, ''))
+    // Buttons and labels the chat shows around a reply.
+    .filter((l) => l && !/^(edited|restore|copy|undo|show all|preview|thinking\.*)$/i.test(l))
     .join('\n');
   return text.length > 1500 ? `${text.slice(0, 1500)}...` : text;
 }

@@ -126,6 +126,7 @@ describe('extension endpoints', () => {
 
   it('keeps the useful part of a chatty AI reply', () => {
     expect(trimFix('Thought for 3 seconds\nChanged the policy.\nCopy\nUndo')).toBe('Changed the policy.');
+    expect(trimFix('Thought for 2 seconds. I fixed the card.\nEdited src/Card.tsx')).toBe('I fixed the card.\nEdited src/Card.tsx');
     expect(trimFix('x'.repeat(2000))).toHaveLength(1503);
     expect(fixPrompt({ title: 'T', fix: 'Do this', project_name: 'Shop', from: 'memory' }, 'Boom\nat x')).toContain('I fixed this before in Shop');
   });

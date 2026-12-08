@@ -275,7 +275,7 @@ const routes = {
   rules: renderPlaybook,
   setup: renderSetup,
   extension: renderExtension,
-  welcome: renderWizard,
+  welcome: (...a) => renderWizard(...a),
   integrations: renderIntegrations,
   team: renderTeam,
   join: renderJoin,
@@ -1572,3 +1572,4 @@ async function renderAdmin() {
     h('section.stack', h('h2', 'Dashboard events'), table(['Event', 'Detail', 'Times', 'People'], r.events.map((e) => [e.name.replace(/_/g, ' '), e.value || '', e.times, e.people]))),
   );
 }
+async function renderWizard() { location.hash = '#/'; }

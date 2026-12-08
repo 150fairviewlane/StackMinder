@@ -97,7 +97,7 @@ async function saveFix(tabId, t, entry, fix, automatic) {
   const used = t.used.get(entry.sig);
   // A remembered fix that worked: count it, rather than saving the same fix twice.
   if (used) {
-    const r = await callApi('/ext/outcome', { fix_id: used, worked: true, platform: t.platform || 'other', project_name: t.projectName || undefined });
+    const r = await callApi('/ext/outcome', { fix_id: used.id, worked: true, platform: t.platform || 'other', project_name: t.projectName || undefined });
     if (!r.error) {
       toUi(tabId, { kind: 'saved', title: `Remembered fix worked: ${errorTitle(entry.text)}`, created: false, automatic });
       await remember({ kind: 'held', title: errorTitle(entry.text), platform: t.platform, project: t.projectName });
@@ -125,7 +125,8 @@ async function settle(tabId, t) {
   const s = await settings();
   if (!s.key) return;
   for (const { entry, decision } of t.tracker.settle(Date.now())) {
-    const fix = t.tracker.fixText();
+    const used = t.used.get(entry.sig);
+    const fix = used ? `Applied the remembered fix: ${used.title}` : t.tracker.fixText();
     if (decision === 'auto' && s.autoSave && fix) await saveFix(tabId, t, entry, fix, true);
     else if (t.hasEditor) toUi(tabId, { kind: 'ask', sig: entry.sig, error_title: errorTitle(entry.text), fix });
   }
@@ -152,7 +153,11 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       else if (msg.type === 'reply') t.tracker.reply(msg.text, Date.now());
       await settle(tabId, t);
     } else if (msg.from === 'ui') {
-      if (msg.type === 'used-fix') t.used.set(msg.sig, msg.fix_id);
+      if (msg.type === 'used-fix') {
+        const e = t.tracker.errors.get(msg.sig);
+        const m = e && e.lookup && e.lookup.matches ? e.lookup.matches.find((x) => x.id === msg.fix_id) : null;
+        t.used.set(msg.sig, { id: msg.fix_id, title: m ? m.title : 'remembered fix' });
+      }
       else if (msg.type === 'save-asked') {
         const entry = t.tracker.errors.get(msg.sig);
         if (entry) await saveFix(tabId, t, entry, msg.fix, false);
