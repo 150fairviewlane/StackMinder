@@ -53,7 +53,7 @@ import { parseRepo } from '../integrations/github.js';
 import { connectedProviders, deleteSecret, getSecret, saveSecret, type Provider } from '../integrations/secrets.js';
 import { effectivePlan, hasFeature, limitsFor, PlanLimitError } from '../plans.js';
 import { openAlerts, refreshAlerts } from '../alerts/engine.js';
-import { buildDigest } from '../alerts/digest.js';
+import { buildStarterNudge, sendTestDigest, buildDigest } from '../alerts/digest.js';
 import { buildContextPack, packLessons } from '../packs/contextPack.js';
 import { openLessonsPullRequest, renderManagedBlock, TARGET_FILES } from '../packs/pushMode.js';
 import { withService } from '../db.js';
@@ -692,9 +692,21 @@ export function apiRouter(deps: ApiDeps): Router {
 
   r.get('/digest/preview', asUser(db, async (_req, _res, tx, userId) => {
     await refreshAlerts(tx, userId);
-    const d = await buildDigest(tx);
+    const week = await buildDigest(tx);
+    const d = !week.stats.checks && !week.stats.saved && !week.html.includes('Worth a look') ? await buildStarterNudge(tx) : week;
     return { subject: d.subject, html: d.html, text: d.text };
   }));
+
+  r.post('/digest/test', async (req, res, next) => {
+    try {
+      if (req.user!.demo) throw new HttpError(403, 'The demo account cannot send email.');
+      const out = await sendTestDigest(db, req.user!.id);
+      if (out.sent) trackEvent(db, req.user!.id, 'digest_test_sent').catch(() => {});
+      res.json(out);
+    } catch (err) {
+      next(err);
+    }
+  });
 
   // --- Lovable (OAuth sign-in to Lovable's MCP server) ---------------------
   const lovable = (userId: string) => (deps.lovableClient ? deps.lovableClient(userId) : connectLovable(db, userId, deps.fetchImpl));

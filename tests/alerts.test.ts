@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { findAlerts, refreshAlerts, openAlerts } from '../src/alerts/engine.js';
-import { buildDigest, resendSender, sendWeeklyDigests, weekStart } from '../src/alerts/digest.js';
+import { buildDigest, fmtHours, resendSender, sendTestDigest, sendWeeklyDigests, weekStart } from '../src/alerts/digest.js';
 import { runAlertsForAll } from '../src/jobs.js';
 import { withUser } from '../src/db.js';
 import { closeTestDb, createUser, resetDb, testDb } from './helpers/db.js';
@@ -112,7 +112,7 @@ describe('weekly digest', () => {
       await refreshAlerts(tx, u, NOW);
       return buildDigest(tx, NOW);
     });
-    expect(d.subject).toBe('StackMinder: 1 repeat bug stopped this week');
+    expect(d.subject).toBe('StackMinder stopped 1 repeat bug this week');
     expect(d.html).toContain('&lt;script&gt;');
     expect(d.html).not.toContain('<script>alert');
     expect(d.html).toContain('Worth a look');
@@ -139,6 +139,56 @@ describe('weekly digest', () => {
     await lesson(p, { title: 'A lesson', fix: 'f', created_at: daysAgo(1) });
     await db.query(`update profiles set digest_opt_in = false where id = $1`, [u]);
     expect(await sendWeeklyDigests(db, NOW, async () => 'x')).toMatchObject({ built: 0 });
+  });
+
+  it('lists each repeat bug it stopped, where, and the time saved', async () => {
+    const p = await project('Shop');
+    await db.query(
+      `insert into check_events (user_id, project_id, tool, mcp_tool, result_count, query, created_at) values
+        ($1, $2, 'chrome-extension', 'find_similar_error', 1, 'new row violates row-level security policy for table "orders"', $3),
+        ($1, null, 'claude-code', 'find_similar_error', 2, 'StripeSignatureVerificationError: No signatures found', $3),
+        ($1, null, 'replit', 'find_similar_error', 1, 'old one', $4)`,
+      [u, p, daysAgo(1), daysAgo(9)],
+    );
+    await lesson(p, { title: 'From the preview', fix: 'f', source: 'browser', created_at: daysAgo(2) });
+    await lesson(p, { title: 'Wizard sample', fix: 'f', source: 'sample', created_at: daysAgo(2) });
+    const d = await withUser(db, u, (tx) => buildDigest(tx, NOW));
+    expect(d.subject).toBe('StackMinder stopped 2 repeat bugs this week');
+    expect(d.stats).toMatchObject({ stopped: 2, stopped_total: 3, preview_saves: 1, saved: 1, hours_saved: 1 });
+    expect(d.html).toContain('2 repeat bugs stopped');
+    expect(d.html).toContain('About 1 hour of debugging saved this week. 3 since you started.');
+    expect(d.html).toContain('new row violates row-level security policy for table &quot;orders&quot;');
+    expect(d.html).toContain('Chrome extension · Shop');
+    expect(d.html).toContain('Claude Code · fixed from memory');
+    expect(d.html).not.toContain('old one');
+    expect(d.html).toContain('The Chrome extension saved <b>1 new fix</b>');
+    expect(d.html).not.toContain('Wizard sample');
+    expect(d.text).toContain('About 1 hour of debugging saved.');
+    expect(fmtHours(0.5)).toBe('30 minutes');
+    expect(fmtHours(2.5)).toBe('2.5 hours');
+  });
+
+  it('new accounts with nothing yet get one next step; quiet older accounts get nothing', async () => {
+    const send = vi.fn(async () => 'msg_1');
+    const r = await sendWeeklyDigests(db, NOW, send);
+    expect(r).toMatchObject({ built: 1, sent: 1 });
+    const msg = (send.mock.calls[0] as unknown as [{ subject: string; html: string }])[0];
+    expect(msg.subject).toBe('StackMinder: one step to your first save');
+    expect(msg.html).toContain('Connect the AI tool you build with');
+    // Three weeks later, still nothing: no email.
+    await db.query(`update profiles set created_at = $2 where id = $1`, [u, daysAgo(30)]);
+    await db.query(`delete from digests`);
+    expect(await sendWeeklyDigests(db, NOW, send)).toMatchObject({ built: 0, sent: 0 });
+  });
+
+  it('sends a test to the person on request, or says why it cannot', async () => {
+    const send = vi.fn(async () => 'msg_t');
+    expect(await sendTestDigest(db, u, send)).toMatchObject({ sent: true, to: 'dave@example.com' });
+    expect((send.mock.calls[0] as unknown as [{ subject: string }])[0].subject).toMatch(/^\[Test\] StackMinder/);
+    expect(await sendTestDigest(db, u, null)).toMatchObject({ sent: false, reason: expect.stringMatching(/RESEND_API_KEY/) });
+    const app = createApp({ db, verifyToken: async () => ({ id: u, email: 'dave@example.com' }) });
+    const preview = (await request(app).get('/api/digest/preview').set('Authorization', 'Bearer t').expect(200)).body;
+    expect(preview.subject).toBe('StackMinder: one step to your first save');
   });
 
   it('calls Resend in the documented shape', async () => {

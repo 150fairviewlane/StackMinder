@@ -129,6 +129,16 @@ function dialog(title, body, actions) {
   return close;
 }
 
+/** The weekly email, shown in a sandboxed frame (works on iPad, where pop-ups are blocked). */
+async function previewDigest() {
+  try {
+    const { subject, html } = await api('/digest/preview');
+    const frame = h('iframe', { title: 'Weekly email preview', sandbox: '', style: 'width:100%;height:min(70vh,640px);border:1px solid var(--line);border-radius:12px;background:#F8FAFC' });
+    frame.srcdoc = html;
+    dialog(subject, frame, () => []);
+  } catch (err) { showError(err); }
+}
+
 function loading() {
   show($app, h('p.muted', 'Loading...'));
 }
@@ -1480,7 +1490,13 @@ async function renderAccount() {
     h('div.card', h('p', h('b', 'Signed in as '), me.user.email || ''),
       h('p.small', `Plan: ${plan}. Using ${me.usage.projects} of ${lim(me.limits.projects)} projects, ${me.usage.tools} of ${lim(me.limits.tools)} tools, ${me.usage.memories} of ${lim(me.limits.memories)} memories.`),
       h('label.check', digest, 'Email me the weekly digest'),
-      h('div.row', h('button.btn', { onclick: async () => { const { html } = await api('/digest/preview'); const w = window.open(); w.document.write(html); w.document.close(); } }, 'Preview this week\'s digest'),
+      h('p.tiny.muted', 'Every Monday morning: the repeat bugs StackMinder stopped, about how much time that saved, and anything worth a look.'),
+      h('div.row', h('button.btn', { onclick: previewDigest }, 'Preview this week\'s email'),
+        demo ? null : h('button.btn', { onclick: async (e) => {
+          const b = e.currentTarget; b.disabled = true;
+          try { const r = await api('/digest/test', { method: 'POST' }); toast(r.sent ? `Sent to ${r.to}` : r.reason); } catch (err) { showError(err); }
+          b.disabled = false;
+        } }, 'Send me a test'),
         h('button.btn', { onclick: () => signOut() }, 'Sign out')),
       h('div.row', h('span.small', 'Download all your memory:'),
         h('button.btn.small', { onclick: () => downloadExport('markdown') }, 'Markdown'),

@@ -194,6 +194,12 @@ try {
   await go('#/account');
   check(await visible('Delete my account') && await visible('Privacy policy'), 'account page has delete account and legal links');
   check(await visible('Invite friends, get free months') && await visible('Community fix library'), 'account page has invites and the community library');
+  await page.getByRole('button', { name: "Preview this week's email" }).click();
+  await page.waitForTimeout(700);
+  const digestFrame = page.frameLocator('dialog iframe');
+  check(await digestFrame.getByText('repeat bugs stopped').first().isVisible().catch(() => false), 'weekly email preview opens in the page (no pop-up)');
+  await page.screenshot({ path: 'docs/screenshots/ipad-digest-preview.png', fullPage: false });
+  await page.locator('dialog').getByRole('button', { name: 'Close' }).click();
   await page.locator('h2', { hasText: 'Invite friends' }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: 'docs/screenshots/ipad-invite-community.png', fullPage: false });
   // Setup wizard: pick tools, watch the sample save, add a starter, connect.
